@@ -14,9 +14,9 @@
     </li>
   </modDependencies>
   <packageId>brrainz.squadkit</packageId>
-  <modVersion>0.1.0.0</modVersion>
+  <modVersion>1.0.0.0</modVersion>
   <url>https://github.com/pardeike/SquadKit</url>
   <description>Group-oriented tools for selected colonists.
 
-Early scaffold. Planned features include a Gear-style tab for multiple selected colonists and an Areas tab for assigning allowed areas.</description>
+When multiple colonists are selected, SquadKit adds Gear, Area, and Health inspect tabs. These tabs aggregate gear information, allowed-area assignment, food policy, medical care, and self-tend controls for the selected group.</description>
 </ModMetaData>
