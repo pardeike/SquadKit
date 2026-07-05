@@ -30,6 +30,11 @@ public static class SquadKitSelection
   public static int SelectedPawnCount => Snapshot.SelectedPawns.Count;
   public static bool IsMultiSelection => Snapshot.IsMultiSelection;
 
+  public static void InvalidateCache()
+  {
+    cachedSnapshot = null;
+  }
+
   public static List<Pawn> SelectedColonistsForTabs()
   {
     return Snapshot.ColonistPawns;
