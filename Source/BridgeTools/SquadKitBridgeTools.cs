@@ -166,6 +166,9 @@ public sealed class SquadKitBridgeTools
     var fixtures = new List<object>();
     var success = true;
     object partialSelfTend = null;
+    Thing item = null;
+    Pawn animal = null;
+    Pawn mech = null;
 
     var colonists = map.mapPawns.FreeColonistsSpawned
       .Where(pawn => pawn != null && pawn.Destroyed == false && pawn.Dead == false && pawn.IsColonistPlayerControlled)
@@ -183,7 +186,7 @@ public sealed class SquadKitBridgeTools
       };
     }
 
-    var item = SpawnThingNear(ThingDefOf.Steel, colonists[0].Position, map);
+    item = SpawnThingNear(ThingDefOf.Steel, colonists[0].Position, map);
     fixtures.Add(DescribeThing(item));
 
     SelectObjects(colonists[0], colonists[1]);
@@ -212,7 +215,7 @@ public sealed class SquadKitBridgeTools
     };
     AddAssertion(assertions, ref success, "mixed-selection self-tend reports a partial action", selfTendAppliedCount < SquadKitSelection.SelectedObjectCount, partialSelfTend);
 
-    var animal = SpawnAreaAnimal(colonists[0], map, fixtures);
+    animal = SpawnAreaAnimal(colonists[0], map, fixtures);
     AddAssertion(assertions, ref success, "spawned an area-capable colony animal", animal != null, animal != null ? DescribeThing(animal) : new { error = "No candidate animal supported allowed areas." });
     if (animal != null)
     {
@@ -222,7 +225,7 @@ public sealed class SquadKitBridgeTools
       AddAssertion(assertions, ref success, "animal mixed selection shows Area only", animalAndItem.selectedObjects == 2 && animalAndItem.areaAssignablePawnCount == 1 && animalAndItem.gearPawnCount == 0 && animalAndItem.healthPolicyPawnCount == 0 && animalAndItem.shouldShowAreaTab && animalAndItem.shouldShowGearTab == false && animalAndItem.shouldShowHealthPolicyTab == false, animalAndItem);
     }
 
-    var mech = SpawnColonyMech(colonists[0], map, fixtures);
+    mech = SpawnColonyMech(colonists[0], map, fixtures);
     AddAssertion(assertions, ref success, "spawned an overseen colony mech", mech != null, mech != null ? DescribeThing(mech) : new { error = "No candidate colony mech could be spawned and overseen." });
     if (mech != null)
     {
@@ -232,6 +235,8 @@ public sealed class SquadKitBridgeTools
       AddAssertion(assertions, ref success, "mech mixed selection shows Area and no Health", mechAndItem.selectedObjects == 2 && mechAndItem.areaAssignablePawnCount == 1 && mechAndItem.healthPolicyPawnCount == 0 && mechAndItem.shouldShowAreaTab && mechAndItem.shouldShowHealthPolicyTab == false, mechAndItem);
       AddAssertion(assertions, ref success, "mech Gear visibility follows visible gear data", mechAndItem.gearPawnCount == (HasVisibleGearData(mech) ? 1 : 0), mechAndItem);
     }
+
+    CleanupValidationFixtures(colonists[0], item, animal, mech);
 
     return new
     {
@@ -389,6 +394,31 @@ public sealed class SquadKitBridgeTools
   {
     var pawn = PawnGenerator.GeneratePawn(kindDef, faction);
     return GenSpawn.Spawn(pawn, SpawnCellNear(near, map), map, WipeMode.Vanish) as Pawn;
+  }
+
+  static void CleanupValidationFixtures(Pawn overseer, params Thing[] things)
+  {
+    Find.Selector.ClearSelection();
+    SquadKitSelection.InvalidateCache();
+
+    foreach (var thing in things)
+    {
+      if (thing == null || thing.Destroyed)
+        continue;
+
+      if (thing is Pawn pawn)
+      {
+        overseer?.mechanitor?.ControlledPawns.Remove(pawn);
+        if (overseer?.relations?.DirectRelationExists(PawnRelationDefOf.Overseer, pawn) == true)
+          overseer.relations.TryRemoveDirectRelation(PawnRelationDefOf.Overseer, pawn);
+        if (pawn.relations?.DirectRelationExists(PawnRelationDefOf.Overseer, overseer) == true)
+          pawn.relations.TryRemoveDirectRelation(PawnRelationDefOf.Overseer, overseer);
+      }
+
+      thing.Destroy(DestroyMode.Vanish);
+    }
+
+    SquadKitSelection.InvalidateCache();
   }
 
   static IntVec3 SpawnCellNear(IntVec3 near, Map map)
