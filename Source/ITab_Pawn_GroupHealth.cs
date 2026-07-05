@@ -81,7 +81,11 @@ public class ITab_Pawn_GroupHealth : ITab
       foreach (var restriction in Current.Game.foodRestrictionDatabase.AllFoodRestrictions)
       {
         var localRestriction = restriction;
-        options.Add(new FloatMenuOption(localRestriction.label, () => SquadKitHealthUtility.SetFoodPolicy(pawns, localRestriction)));
+        options.Add(new FloatMenuOption(localRestriction.label, () =>
+        {
+          var appliedCount = SquadKitHealthUtility.SetFoodPolicy(pawns, localRestriction);
+          SquadKitMessageUtility.ShowPartialActionResult("Set food policy for", appliedCount);
+        }));
       }
       options.Add(new FloatMenuOption("ManageFoodPolicies".Translate() + "...", () => Find.WindowStack.Add(new Dialog_ManageFoodPolicies(policy))));
       Find.WindowStack.Add(new FloatMenu(options));
@@ -107,7 +111,10 @@ public class ITab_Pawn_GroupHealth : ITab
     var selectedMedCare = displayMedCare;
     MedicalCareUtility.MedicalCareSetter(actionRect, ref selectedMedCare);
     if (selectedMedCare != displayMedCare && selectedMedCare != mixedMedicalCare)
-      SquadKitHealthUtility.SetMedicalCare(pawns, selectedMedCare);
+    {
+      var appliedCount = SquadKitHealthUtility.SetMedicalCare(pawns, selectedMedCare);
+      SquadKitMessageUtility.ShowPartialActionResult("Set medical care for", appliedCount);
+    }
 
     y += SquadKitGearUtility.ThingRowHeight + 4f;
   }
@@ -131,7 +138,10 @@ public class ITab_Pawn_GroupHealth : ITab
         : MultiCheckboxState.Partial;
     var newState = Widgets.CheckboxMulti(actionRect, currentState);
     if (newState != currentState && newState != MultiCheckboxState.Partial)
-      SquadKitHealthUtility.SetSelfTend(pawns, newState == MultiCheckboxState.On);
+    {
+      var appliedCount = SquadKitHealthUtility.SetSelfTend(pawns, newState == MultiCheckboxState.On);
+      SquadKitMessageUtility.ShowPartialActionResult("Set self-tend for", appliedCount);
+    }
 
     y += SquadKitGearUtility.ThingRowHeight + 4f;
   }

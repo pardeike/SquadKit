@@ -159,10 +159,12 @@ public class ITab_Pawn_GroupAreas : ITab
   static void AssignArea(List<Pawn> pawns, Area area)
   {
     var changed = false;
+    var appliedCount = 0;
     foreach (var pawn in pawns)
     {
       if (SquadKitSelection.SupportsAllowedAreas(pawn) == false)
         continue;
+      appliedCount++;
       if (pawn.playerSettings.AreaRestrictionInPawnCurrentMap == area)
         continue;
       pawn.playerSettings.AreaRestrictionInPawnCurrentMap = area;
@@ -170,6 +172,9 @@ public class ITab_Pawn_GroupAreas : ITab
     }
 
     if (changed)
+    {
       SoundDefOf.Designate_DragStandard_Changed_NoCam.PlayOneShotOnCamera();
+      SquadKitMessageUtility.ShowPartialActionResult("Assigned area to", appliedCount);
+    }
   }
 }

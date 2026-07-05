@@ -83,43 +83,60 @@ public static class SquadKitHealthUtility
     return group?.Key ?? MedicalCareCategory.NoMeds;
   }
 
-  public static void SetFoodPolicy(List<Pawn> pawns, FoodPolicy policy)
+  public static int SetFoodPolicy(List<Pawn> pawns, FoodPolicy policy)
   {
     if (policy == null)
-      return;
+      return 0;
+
+    var appliedCount = 0;
     foreach (var pawn in pawns)
     {
-      if (CanUseFoodPolicy(pawn))
-        pawn.foodRestriction.CurrentFoodPolicy = policy;
+      if (CanUseFoodPolicy(pawn) == false)
+        continue;
+      pawn.foodRestriction.CurrentFoodPolicy = policy;
+      appliedCount++;
     }
+    return appliedCount;
   }
 
-  public static void SetMedicalCare(List<Pawn> pawns, MedicalCareCategory medCare)
+  public static int SetMedicalCare(List<Pawn> pawns, MedicalCareCategory medCare)
   {
+    var appliedCount = 0;
     foreach (var pawn in pawns)
     {
-      if (CanUseMedicalCare(pawn))
-        pawn.playerSettings.medCare = medCare;
+      if (CanUseMedicalCare(pawn) == false)
+        continue;
+      pawn.playerSettings.medCare = medCare;
+      appliedCount++;
     }
+    return appliedCount;
   }
 
-  public static void SetSelfTend(List<Pawn> pawns, bool selfTend)
+  public static int SetSelfTend(List<Pawn> pawns, bool selfTend)
   {
+    var appliedCount = 0;
     foreach (var pawn in pawns)
     {
       if (CanUseSelfTend(pawn) == false)
         continue;
       pawn.playerSettings.selfTend = selfTend;
       if (selfTend == false)
+      {
+        appliedCount++;
         continue;
+      }
 
       if (pawn.WorkTypeIsDisabled(WorkTypeDefOf.Doctor))
       {
         pawn.playerSettings.selfTend = false;
         Messages.Message("MessageCannotSelfTendEver".Translate(pawn.LabelShort, pawn), MessageTypeDefOf.RejectInput, historical: false);
+        continue;
       }
       else if (pawn.workSettings != null && pawn.workSettings.GetPriority(WorkTypeDefOf.Doctor) == 0)
         Messages.Message("MessageSelfTendUnsatisfied".Translate(pawn.LabelShort, pawn), MessageTypeDefOf.CautionInput, historical: false);
+
+      appliedCount++;
     }
+    return appliedCount;
   }
 }
