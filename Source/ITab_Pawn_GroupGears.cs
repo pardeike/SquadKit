@@ -11,7 +11,7 @@ public class ITab_Pawn_GroupGears : ITab
   Vector2 scrollPosition = Vector2.zero;
   float scrollViewHeight;
 
-  public override bool IsVisible => SquadKitSelection.ShouldShowGroupTabs();
+  public override bool IsVisible => SquadKitSelection.ShouldShowGearTab();
 
   public ITab_Pawn_GroupGears()
   {
@@ -22,8 +22,8 @@ public class ITab_Pawn_GroupGears : ITab
 
   public override void FillTab()
   {
-    var pawns = SquadKitSelection.SelectedColonistsForTabs();
-    if (pawns.Count < 2)
+    var pawns = SquadKitSelection.SelectedPawnsForGearTab();
+    if (SquadKitSelection.ShouldShowGearTab() == false || pawns.Count == 0)
       return;
 
     Text.Font = GameFont.Small;

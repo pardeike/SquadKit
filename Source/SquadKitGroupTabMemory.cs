@@ -16,27 +16,31 @@ public enum SquadKitGroupTabKind
 public static class SquadKitGroupTabMemory
 {
   static SquadKitGroupTabKind rememberedTab = SquadKitGroupTabKind.None;
-  static bool groupTabsWereVisible;
+  static HashSet<SquadKitGroupTabKind> visibleTabs = new HashSet<SquadKitGroupTabKind>();
 
   public static string RememberedTabName => TabName(rememberedTab);
 
-  public static bool NoteGroupTabsVisibility(bool visible)
+  public static bool NoteGroupTabsVisibility(IEnumerable<InspectTabBase> tabs)
   {
-    if (visible)
+    var currentVisibleTabs = new HashSet<SquadKitGroupTabKind>();
+    if (tabs != null)
     {
-      if (groupTabsWereVisible)
-        return false;
-      groupTabsWereVisible = true;
-      return true;
+      foreach (var tab in tabs)
+      {
+        var kind = TabKind(tab?.GetType());
+        if (kind != SquadKitGroupTabKind.None)
+          currentVisibleTabs.Add(kind);
+      }
     }
 
-    groupTabsWereVisible = false;
-    return false;
+    var visibilityChanged = currentVisibleTabs.SetEquals(visibleTabs) == false;
+    visibleTabs = currentVisibleTabs;
+    return visibilityChanged && currentVisibleTabs.Count > 0;
   }
 
-  public static void RestoreIfJustAppeared(MainTabWindow_Inspect pane, IEnumerable<InspectTabBase> groupTabs, bool justAppeared, bool preserveOtherOpenTabs = false)
+  public static void RestoreIfVisibilityChanged(MainTabWindow_Inspect pane, IEnumerable<InspectTabBase> groupTabs, bool visibilityChanged, bool preserveOtherOpenTabs = false)
   {
-    if (justAppeared == false || pane == null)
+    if (visibilityChanged == false || pane == null)
       return;
 
     var type = TabType(rememberedTab);
@@ -55,6 +59,20 @@ public static class SquadKitGroupTabMemory
       if (pane.OpenTabType != type)
         tab.OnOpen();
       pane.OpenTabType = type;
+      return;
+    }
+
+    if (preserveOtherOpenTabs && IsGroupTabType(pane.OpenTabType) == false)
+      return;
+
+    foreach (var tab in groupTabs)
+    {
+      if (tab == null || tab.IsVisible == false)
+        continue;
+      var fallbackType = tab.GetType();
+      if (pane.OpenTabType != fallbackType)
+        tab.OnOpen();
+      pane.OpenTabType = fallbackType;
       return;
     }
 
@@ -82,44 +100,26 @@ public static class SquadKitGroupTabMemory
 
   static bool IsGroupTab(InspectTabBase tab)
   {
-    return tab is ITab_Pawn_GroupGears || tab is ITab_Pawn_GroupAreas || tab is ITab_Pawn_GroupHealth;
+    return SquadKitGroupTabs.IsGroupTab(tab);
   }
 
   static bool IsGroupTabType(Type type)
   {
-    return type == typeof(ITab_Pawn_GroupGears) || type == typeof(ITab_Pawn_GroupAreas) || type == typeof(ITab_Pawn_GroupHealth);
+    return SquadKitGroupTabs.IsGroupTabType(type);
   }
 
   static SquadKitGroupTabKind TabKind(Type type)
   {
-    if (type == typeof(ITab_Pawn_GroupGears))
-      return SquadKitGroupTabKind.Gears;
-    if (type == typeof(ITab_Pawn_GroupAreas))
-      return SquadKitGroupTabKind.Areas;
-    if (type == typeof(ITab_Pawn_GroupHealth))
-      return SquadKitGroupTabKind.Health;
-    return SquadKitGroupTabKind.None;
+    return SquadKitGroupTabs.KindFor(type);
   }
 
   static Type TabType(SquadKitGroupTabKind kind)
   {
-    if (kind == SquadKitGroupTabKind.Gears)
-      return typeof(ITab_Pawn_GroupGears);
-    if (kind == SquadKitGroupTabKind.Areas)
-      return typeof(ITab_Pawn_GroupAreas);
-    if (kind == SquadKitGroupTabKind.Health)
-      return typeof(ITab_Pawn_GroupHealth);
-    return null;
+    return SquadKitGroupTabs.TypeFor(kind);
   }
 
   static string TabName(SquadKitGroupTabKind kind)
   {
-    if (kind == SquadKitGroupTabKind.Gears)
-      return "gears";
-    if (kind == SquadKitGroupTabKind.Areas)
-      return "areas";
-    if (kind == SquadKitGroupTabKind.Health)
-      return "health";
-    return "none";
+    return SquadKitGroupTabs.NameFor(kind);
   }
 }

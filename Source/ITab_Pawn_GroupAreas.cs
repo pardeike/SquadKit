@@ -15,7 +15,7 @@ public class ITab_Pawn_GroupAreas : ITab
   Vector2 scrollPosition = Vector2.zero;
   float scrollViewHeight;
 
-  public override bool IsVisible => SquadKitSelection.ShouldShowGroupTabs();
+  public override bool IsVisible => SquadKitSelection.ShouldShowAreaTab();
 
   public ITab_Pawn_GroupAreas()
   {
@@ -26,8 +26,8 @@ public class ITab_Pawn_GroupAreas : ITab
 
   public override void FillTab()
   {
-    var pawns = SquadKitSelection.SelectedAreaAssignableColonists();
-    if (SquadKitSelection.ShouldShowGroupTabs() == false)
+    var pawns = SquadKitSelection.SelectedPawnsForAreaTab();
+    if (SquadKitSelection.ShouldShowAreaTab() == false || pawns.Count == 0)
       return;
 
     Text.Font = GameFont.Small;

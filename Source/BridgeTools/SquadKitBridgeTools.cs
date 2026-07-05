@@ -12,7 +12,9 @@ public sealed class SquadKitBridgeTools
   public static object GetGroupTabsState()
   {
     var selectedColonists = SquadKitSelection.SelectedColonistsForTabs();
-    var areaColonists = SquadKitSelection.SelectedAreaAssignableColonists();
+    var gearPawns = SquadKitSelection.SelectedPawnsForGearTab();
+    var areaPawns = SquadKitSelection.SelectedPawnsForAreaTab();
+    var healthPawns = SquadKitSelection.SelectedPawnsForHealthPolicyTab();
     var playing = Current.ProgramState == ProgramState.Playing && Current.Game?.CurrentMap != null;
     var inspectWindow = playing ? MainButtonDefOf.Inspect?.TabWindow as MainTabWindow_Inspect : null;
     var currentTabs = inspectWindow?.CurTabs?.ToArray();
@@ -21,10 +23,17 @@ public sealed class SquadKitBridgeTools
     {
       success = true,
       selectedObjects = playing ? Find.Selector?.NumSelected ?? 0 : 0,
+      selectedPawns = SquadKitSelection.SelectedPawnCount,
       playing,
       colonistCount = selectedColonists.Count,
-      areaAssignableColonistCount = areaColonists.Count,
+      gearPawnCount = gearPawns.Count,
+      areaAssignableColonistCount = areaPawns.Count,
+      areaAssignablePawnCount = areaPawns.Count,
+      healthPolicyPawnCount = healthPawns.Count,
       shouldShowGroupTabs = SquadKitSelection.ShouldShowGroupTabs(),
+      shouldShowGearTab = SquadKitSelection.ShouldShowGearTab(),
+      shouldShowAreaTab = SquadKitSelection.ShouldShowAreaTab(),
+      shouldShowHealthPolicyTab = SquadKitSelection.ShouldShowHealthPolicyTab(),
       openGroupTab = SquadKitGroupTabMemory.OpenTabName(inspectWindow),
       rememberedGroupTab = SquadKitGroupTabMemory.RememberedTabName,
       currentInspectTabs = currentTabs?.Select(tab => new
@@ -37,11 +46,11 @@ public sealed class SquadKitBridgeTools
       }).ToArray(),
       rows = new
       {
-        equipment = BuildGearRows(selectedColonists, SquadKitGearKind.Equipment, includeStackCount: false),
-        apparel = BuildGearRows(selectedColonists, SquadKitGearKind.Apparel, includeStackCount: false),
-        inventory = BuildGearRows(selectedColonists, SquadKitGearKind.Inventory, includeStackCount: true),
-        areas = BuildAreaRows(areaColonists),
-        health = BuildHealthRows(selectedColonists)
+        equipment = BuildGearRows(gearPawns, SquadKitGearKind.Equipment, includeStackCount: false),
+        apparel = BuildGearRows(gearPawns, SquadKitGearKind.Apparel, includeStackCount: false),
+        inventory = BuildGearRows(gearPawns, SquadKitGearKind.Inventory, includeStackCount: true),
+        areas = BuildAreaRows(areaPawns),
+        health = BuildHealthRows(healthPawns)
       }
     };
   }
@@ -50,12 +59,18 @@ public sealed class SquadKitBridgeTools
   public static object OpenGroupTab(
     [ToolParameter(Description = "Tab state to apply: gears, areas, health, or none.", Required = false, DefaultValue = "gears")] string tab = "gears")
   {
-    if (SquadKitSelection.ShouldShowGroupTabs() == false)
+    var definition = SquadKitGroupTabs.DefinitionFor(tab) ?? SquadKitGroupTabs.DefinitionFor("gears");
+    if (definition?.IsVisible() != true)
     {
       return new
       {
         success = false,
-        error = "Select at least two eligible colonists on the current map."
+        error = "The requested SquadKit tab is not visible for the current selection.",
+        requestedTab = tab,
+        shouldShowGroupTabs = SquadKitSelection.ShouldShowGroupTabs(),
+        shouldShowGearTab = SquadKitSelection.ShouldShowGearTab(),
+        shouldShowAreaTab = SquadKitSelection.ShouldShowAreaTab(),
+        shouldShowHealthPolicyTab = SquadKitSelection.ShouldShowHealthPolicyTab()
       };
     }
 
@@ -73,7 +88,7 @@ public sealed class SquadKitBridgeTools
       };
     }
 
-    var type = TabType(tab);
+    var type = definition.TabType;
     var opened = InspectPaneUtility.OpenTab(type);
 
     return new
@@ -84,15 +99,6 @@ public sealed class SquadKitBridgeTools
       openGroupTab = SquadKitGroupTabMemory.OpenTabName(inspectWindow),
       rememberedGroupTab = SquadKitGroupTabMemory.RememberedTabName
     };
-  }
-
-  static Type TabType(string tab)
-  {
-    if (string.Equals(tab, "areas", StringComparison.OrdinalIgnoreCase))
-      return typeof(ITab_Pawn_GroupAreas);
-    if (string.Equals(tab, "health", StringComparison.OrdinalIgnoreCase))
-      return typeof(ITab_Pawn_GroupHealth);
-    return typeof(ITab_Pawn_GroupGears);
   }
 
   [Tool("squadkit/select_colonists", Description = "Select the first N eligible spawned colonists on the current map for SquadKit tab validation.")]
@@ -113,12 +119,12 @@ public sealed class SquadKitBridgeTools
       .Where(pawn => pawn != null && pawn.Destroyed == false && pawn.Dead == false && pawn.IsColonistPlayerControlled)
       .Take(limit)
       .ToList();
-    if (pawns.Count < 2)
+    if (pawns.Count == 0)
     {
       return new
       {
         success = false,
-        error = "The current map has fewer than two eligible spawned colonists.",
+        error = "The current map has no eligible spawned colonists.",
         found = pawns.Count
       };
     }

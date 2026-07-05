@@ -12,60 +12,41 @@ namespace SquadKit;
 [HarmonyPatch(typeof(MainTabWindow_Inspect), "get_CurTabs")]
 public static class MainTabWindowInspectCurTabsPatch
 {
-  static readonly InspectTabBase[] groupTabs =
-  [
-    // InspectPaneUtility lays inspect tabs from right to left.
-    // Keep this reversed so the visible order is Gears, Areas, Health.
-    InspectTabManager.GetSharedInstance(typeof(ITab_Pawn_GroupHealth)),
-    InspectTabManager.GetSharedInstance(typeof(ITab_Pawn_GroupAreas)),
-    InspectTabManager.GetSharedInstance(typeof(ITab_Pawn_GroupGears))
-  ];
-
-  public static InspectTabBase[] GroupTabs => groupTabs;
+  public static InspectTabBase[] GroupTabs => SquadKitGroupTabs.InspectPaneOrder.Select(definition => definition.Tab).ToArray();
 
   static void Postfix(MainTabWindow_Inspect __instance, ref IEnumerable<InspectTabBase> __result)
   {
-    var shouldShowGroupTabs = SquadKitSelection.ShouldShowGroupTabs();
-    if (shouldShowGroupTabs == false)
+    var visibleGroupTabs = SquadKitGroupTabs.VisibleTabs().ToArray();
+    if (visibleGroupTabs.Length == 0)
     {
-      SquadKitGroupTabMemory.NoteGroupTabsVisibility(visible: false);
+      SquadKitGroupTabMemory.NoteGroupTabsVisibility(visibleGroupTabs);
       return;
     }
 
     var hadExistingTabs = __result != null;
-    var justAppeared = SquadKitGroupTabMemory.NoteGroupTabsVisibility(visible: true);
+    var visibilityChanged = SquadKitGroupTabMemory.NoteGroupTabsVisibility(visibleGroupTabs);
     if (hadExistingTabs == false)
-      __result = groupTabs;
+      __result = visibleGroupTabs;
     else
-      __result = AppendMissingGroupTabs(__result);
-    SquadKitGroupTabMemory.RestoreIfJustAppeared(__instance, groupTabs, justAppeared, preserveOtherOpenTabs: hadExistingTabs);
+      __result = AppendMissingGroupTabs(__result, visibleGroupTabs);
+    SquadKitGroupTabMemory.RestoreIfVisibilityChanged(__instance, visibleGroupTabs, visibilityChanged, preserveOtherOpenTabs: hadExistingTabs);
   }
 
-  static IEnumerable<InspectTabBase> AppendMissingGroupTabs(IEnumerable<InspectTabBase> tabs)
+  static IEnumerable<InspectTabBase> AppendMissingGroupTabs(IEnumerable<InspectTabBase> tabs, IEnumerable<InspectTabBase> visibleGroupTabs)
   {
     var list = new List<InspectTabBase>();
-    var hasGears = false;
-    var hasAreas = false;
-    var hasHealth = false;
+    var presentTypes = new HashSet<Type>();
 
     foreach (var tab in tabs)
     {
       list.Add(tab);
-      if (tab is ITab_Pawn_GroupGears)
-        hasGears = true;
-      else if (tab is ITab_Pawn_GroupAreas)
-        hasAreas = true;
-      else if (tab is ITab_Pawn_GroupHealth)
-        hasHealth = true;
+      if (tab != null)
+        presentTypes.Add(tab.GetType());
     }
 
-    foreach (var tab in groupTabs)
+    foreach (var tab in visibleGroupTabs)
     {
-      if (tab is ITab_Pawn_GroupGears && hasGears)
-        continue;
-      if (tab is ITab_Pawn_GroupAreas && hasAreas)
-        continue;
-      if (tab is ITab_Pawn_GroupHealth && hasHealth)
+      if (tab == null || presentTypes.Contains(tab.GetType()))
         continue;
       list.Add(tab);
     }

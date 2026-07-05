@@ -16,7 +16,7 @@ public class ITab_Pawn_GroupHealth : ITab
   Vector2 scrollPosition = Vector2.zero;
   float scrollViewHeight;
 
-  public override bool IsVisible => SquadKitSelection.ShouldShowGroupTabs();
+  public override bool IsVisible => SquadKitSelection.ShouldShowHealthPolicyTab();
 
   public ITab_Pawn_GroupHealth()
   {
@@ -27,8 +27,8 @@ public class ITab_Pawn_GroupHealth : ITab
 
   public override void FillTab()
   {
-    var pawns = SquadKitSelection.SelectedColonistsForTabs();
-    if (pawns.Count < 2)
+    var pawns = SquadKitSelection.SelectedPawnsForHealthPolicyTab();
+    if (SquadKitSelection.ShouldShowHealthPolicyTab() == false || pawns.Count == 0)
       return;
 
     Text.Font = GameFont.Small;

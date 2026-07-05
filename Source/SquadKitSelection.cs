@@ -1,58 +1,89 @@
 using System.Collections.Generic;
 using RimWorld;
+using UnityEngine;
 using Verse;
 
 namespace SquadKit;
 
 public static class SquadKitSelection
 {
-  public static List<Pawn> SelectedColonistsForTabs()
+  sealed class SelectionSnapshot
   {
-    var result = new List<Pawn>();
-    if (Current.ProgramState != ProgramState.Playing || Current.Game?.CurrentMap == null)
-      return result;
-
-    var seen = new HashSet<Pawn>();
-    var selector = Find.Selector;
-    if (selector?.SelectedObjects == null)
-      return result;
-
-    foreach (var selected in selector.SelectedObjects)
+    public SelectionSnapshot(int frame)
     {
-      if (selected is not Pawn pawn || seen.Contains(pawn))
-        continue;
-      if (IsEligibleColonist(pawn) == false)
-        continue;
-      seen.Add(pawn);
-      result.Add(pawn);
+      Frame = frame;
     }
 
-    return result;
+    public int Frame { get; }
+    public int SelectedObjectCount { get; set; }
+    public List<Pawn> SelectedPawns { get; } = new List<Pawn>();
+    public List<Pawn> ColonistPawns { get; } = new List<Pawn>();
+    public List<Pawn> GearPawns { get; } = new List<Pawn>();
+    public List<Pawn> AreaPawns { get; } = new List<Pawn>();
+    public List<Pawn> HealthPolicyPawns { get; } = new List<Pawn>();
+    public bool IsMultiSelection => SelectedObjectCount > 1;
+  }
+
+  static SelectionSnapshot cachedSnapshot;
+
+  public static int SelectedObjectCount => Snapshot.SelectedObjectCount;
+  public static int SelectedPawnCount => Snapshot.SelectedPawns.Count;
+  public static bool IsMultiSelection => Snapshot.IsMultiSelection;
+
+  public static List<Pawn> SelectedColonistsForTabs()
+  {
+    return Snapshot.ColonistPawns;
+  }
+
+  public static List<Pawn> SelectedPawnsForGearTab()
+  {
+    return Snapshot.GearPawns;
+  }
+
+  public static List<Pawn> SelectedPawnsForAreaTab()
+  {
+    return Snapshot.AreaPawns;
+  }
+
+  public static List<Pawn> SelectedPawnsForHealthPolicyTab()
+  {
+    return Snapshot.HealthPolicyPawns;
   }
 
   public static List<Pawn> SelectedAreaAssignableColonists()
   {
-    var result = new List<Pawn>();
-    foreach (var pawn in SelectedColonistsForTabs())
-    {
-      if (SupportsAllowedAreas(pawn))
-        result.Add(pawn);
-    }
-    return result;
+    return SelectedPawnsForAreaTab();
+  }
+
+  public static bool ShouldShowGearTab()
+  {
+    return IsMultiSelection && Snapshot.GearPawns.Count > 0;
+  }
+
+  public static bool ShouldShowAreaTab()
+  {
+    return IsMultiSelection && Snapshot.AreaPawns.Count > 0;
+  }
+
+  public static bool ShouldShowHealthPolicyTab()
+  {
+    return IsMultiSelection && Snapshot.HealthPolicyPawns.Count > 0;
   }
 
   public static bool ShouldShowGroupTabs()
   {
-    return SelectedColonistsForTabs().Count >= 2;
+    return ShouldShowGearTab() || ShouldShowAreaTab() || ShouldShowHealthPolicyTab();
   }
 
   public static bool SupportsAllowedAreas(Pawn pawn)
   {
-    if (pawn?.playerSettings == null)
+    if (pawn?.playerSettings == null || pawn.Destroyed || pawn.Dead)
+      return false;
+    if (IsSpawnedOnCurrentMap(pawn) == false)
       return false;
     if (pawn.Faction != Faction.OfPlayer)
       return false;
-    if (ModsConfig.OdysseyActive && pawn.IsMutant && pawn.mutant?.Def?.respectsAllowedArea == false)
+    if (pawn.IsMutant && pawn.mutant?.Def?.respectsAllowedArea == false)
       return false;
     if (pawn.RaceProps?.IsMechanoid == true && pawn.GetOverseer() == null)
       return false;
@@ -62,6 +93,8 @@ public static class SquadKitSelection
   public static bool CanControl(Pawn pawn)
   {
     if (pawn == null || pawn.Destroyed || pawn.Dead)
+      return false;
+    if (IsSpawnedOnCurrentMap(pawn) == false)
       return false;
     if (pawn.Downed || pawn.InMentalState || pawn.CarriedBy != null)
       return false;
@@ -75,6 +108,75 @@ public static class SquadKitSelection
     return CanControl(pawn) && pawn.IsColonistPlayerControlled;
   }
 
+  static SelectionSnapshot Snapshot
+  {
+    get
+    {
+      var frame = Time.frameCount;
+      if (cachedSnapshot == null || cachedSnapshot.Frame != frame)
+        cachedSnapshot = BuildSnapshot(frame);
+      return cachedSnapshot;
+    }
+  }
+
+  static SelectionSnapshot BuildSnapshot(int frame)
+  {
+    var snapshot = new SelectionSnapshot(frame);
+    if (Current.ProgramState != ProgramState.Playing || Current.Game?.CurrentMap == null)
+      return snapshot;
+
+    var selector = Find.Selector;
+    if (selector?.SelectedObjects == null)
+      return snapshot;
+
+    snapshot.SelectedObjectCount = selector.NumSelected;
+
+    var seen = new HashSet<Pawn>();
+    foreach (var selected in selector.SelectedObjects)
+    {
+      if (selected is not Pawn pawn || seen.Contains(pawn))
+        continue;
+
+      seen.Add(pawn);
+      snapshot.SelectedPawns.Add(pawn);
+
+      if (IsEligibleColonist(pawn))
+        snapshot.ColonistPawns.Add(pawn);
+      if (IsGearEligible(pawn))
+        snapshot.GearPawns.Add(pawn);
+      if (SupportsAllowedAreas(pawn))
+        snapshot.AreaPawns.Add(pawn);
+      if (IsHealthPolicyEligible(pawn))
+        snapshot.HealthPolicyPawns.Add(pawn);
+    }
+
+    return snapshot;
+  }
+
+  static bool IsGearEligible(Pawn pawn)
+  {
+    if (pawn == null || pawn.Destroyed || pawn.Dead)
+      return false;
+    if (IsEligibleColonist(pawn))
+      return true;
+    if (IsSpawnedOnCurrentMap(pawn) == false)
+      return false;
+    if (pawn.IsColonyMechPlayerControlled == false)
+      return false;
+    if (IsExcludedFromVanillaGear(pawn))
+      return false;
+    return HasVisibleGearData(pawn);
+  }
+
+  static bool IsHealthPolicyEligible(Pawn pawn)
+  {
+    if (IsEligibleColonist(pawn) == false)
+      return false;
+    return SquadKitHealthUtility.CanUseFoodPolicy(pawn)
+      || SquadKitHealthUtility.CanUseMedicalCare(pawn)
+      || SquadKitHealthUtility.CanUseSelfTend(pawn);
+  }
+
   static bool IsEligibleColonist(Pawn pawn)
   {
     if (pawn == null || pawn.Destroyed || pawn.Dead)
@@ -83,18 +185,34 @@ public static class SquadKitSelection
       return false;
     if (pawn.RaceProps?.Humanlike != true)
       return false;
-    if (pawn.ageTracker?.CurLifeStage == LifeStageDefOf.HumanlikeBaby)
-      return false;
-    if (ModsConfig.AnomalyActive && pawn.RaceProps.IsAnomalyEntity)
-      return false;
-    if (ModsConfig.OdysseyActive && pawn.RaceProps.IsDrone)
+    if (IsExcludedFromVanillaGear(pawn))
       return false;
 
-    var currentMap = Find.CurrentMap;
-    if (currentMap == null)
-      return false;
-    if (pawn.MapHeld == currentMap)
+    return IsSpawnedOnCurrentMap(pawn);
+  }
+
+  static bool IsExcludedFromVanillaGear(Pawn pawn)
+  {
+    if (pawn?.ageTracker?.CurLifeStage == LifeStageDefOf.HumanlikeBaby)
       return true;
-    return pawn.Spawned && pawn.Map == currentMap;
+    if (ModsConfig.AnomalyActive && pawn?.RaceProps?.IsAnomalyEntity == true)
+      return true;
+    if (ModsConfig.OdysseyActive && pawn?.RaceProps?.IsDrone == true)
+      return true;
+    return false;
+  }
+
+  static bool HasVisibleGearData(Pawn pawn)
+  {
+    return SquadKitGearUtility.ShouldShowInventory(pawn)
+      || SquadKitGearUtility.ShouldShowEquipment(pawn)
+      || SquadKitGearUtility.ShouldShowApparel(pawn)
+      || SquadKitGearUtility.ShouldShowOverallArmor(pawn);
+  }
+
+  static bool IsSpawnedOnCurrentMap(Pawn pawn)
+  {
+    var currentMap = Find.CurrentMap;
+    return pawn != null && currentMap != null && pawn.Spawned && pawn.Map == currentMap;
   }
 }
