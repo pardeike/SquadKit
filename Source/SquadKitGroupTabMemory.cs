@@ -34,7 +34,7 @@ public static class SquadKitGroupTabMemory
     return false;
   }
 
-  public static void RestoreIfJustAppeared(MainTabWindow_Inspect pane, IEnumerable<InspectTabBase> groupTabs, bool justAppeared)
+  public static void RestoreIfJustAppeared(MainTabWindow_Inspect pane, IEnumerable<InspectTabBase> groupTabs, bool justAppeared, bool preserveOtherOpenTabs = false)
   {
     if (justAppeared == false || pane == null)
       return;
@@ -42,6 +42,8 @@ public static class SquadKitGroupTabMemory
     var type = TabType(rememberedTab);
     if (type == null)
     {
+      if (preserveOtherOpenTabs && IsGroupTabType(pane.OpenTabType) == false)
+        return;
       pane.OpenTabType = null;
       return;
     }

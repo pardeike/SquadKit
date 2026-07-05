@@ -26,15 +26,51 @@ public static class MainTabWindowInspectCurTabsPatch
   static void Postfix(MainTabWindow_Inspect __instance, ref IEnumerable<InspectTabBase> __result)
   {
     var shouldShowGroupTabs = SquadKitSelection.ShouldShowGroupTabs();
-    if (__result != null || shouldShowGroupTabs == false)
+    if (shouldShowGroupTabs == false)
     {
       SquadKitGroupTabMemory.NoteGroupTabsVisibility(visible: false);
       return;
     }
 
+    var hadExistingTabs = __result != null;
     var justAppeared = SquadKitGroupTabMemory.NoteGroupTabsVisibility(visible: true);
-    __result = groupTabs;
-    SquadKitGroupTabMemory.RestoreIfJustAppeared(__instance, groupTabs, justAppeared);
+    if (hadExistingTabs == false)
+      __result = groupTabs;
+    else
+      __result = AppendMissingGroupTabs(__result);
+    SquadKitGroupTabMemory.RestoreIfJustAppeared(__instance, groupTabs, justAppeared, preserveOtherOpenTabs: hadExistingTabs);
+  }
+
+  static IEnumerable<InspectTabBase> AppendMissingGroupTabs(IEnumerable<InspectTabBase> tabs)
+  {
+    var list = new List<InspectTabBase>();
+    var hasGears = false;
+    var hasAreas = false;
+    var hasHealth = false;
+
+    foreach (var tab in tabs)
+    {
+      list.Add(tab);
+      if (tab is ITab_Pawn_GroupGears)
+        hasGears = true;
+      else if (tab is ITab_Pawn_GroupAreas)
+        hasAreas = true;
+      else if (tab is ITab_Pawn_GroupHealth)
+        hasHealth = true;
+    }
+
+    foreach (var tab in groupTabs)
+    {
+      if (tab is ITab_Pawn_GroupGears && hasGears)
+        continue;
+      if (tab is ITab_Pawn_GroupAreas && hasAreas)
+        continue;
+      if (tab is ITab_Pawn_GroupHealth && hasHealth)
+        continue;
+      list.Add(tab);
+    }
+
+    return list;
   }
 }
 
