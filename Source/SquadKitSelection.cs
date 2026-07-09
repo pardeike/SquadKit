@@ -62,17 +62,17 @@ public static class SquadKitSelection
 
   public static bool ShouldShowGearTab()
   {
-    return IsMultiSelection && Snapshot.GearPawns.Count > 0;
+    return ShouldShowTabFor(Snapshot.GearPawns);
   }
 
   public static bool ShouldShowAreaTab()
   {
-    return IsMultiSelection && Snapshot.AreaPawns.Count > 0;
+    return ShouldShowTabFor(Snapshot.AreaPawns);
   }
 
   public static bool ShouldShowHealthPolicyTab()
   {
-    return IsMultiSelection && Snapshot.HealthPolicyPawns.Count > 0;
+    return ShouldShowTabFor(Snapshot.HealthPolicyPawns);
   }
 
   public static bool ShouldShowGroupTabs()
@@ -122,6 +122,22 @@ public static class SquadKitSelection
         cachedSnapshot = BuildSnapshot(frame);
       return cachedSnapshot;
     }
+  }
+
+  static bool ShouldShowTabFor(IReadOnlyList<Pawn> eligiblePawns)
+  {
+    var snapshot = Snapshot;
+    if (snapshot.IsMultiSelection == false)
+      return false;
+
+    var eligibleCount = eligiblePawns?.Count ?? 0;
+    if (eligibleCount == 0)
+      return false;
+
+    if (eligibleCount == snapshot.SelectedPawns.Count)
+      return true;
+
+    return eligibleCount >= 2;
   }
 
   static SelectionSnapshot BuildSnapshot(int frame)

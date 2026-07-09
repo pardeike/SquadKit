@@ -16,20 +16,18 @@ public static class MainTabWindowInspectCurTabsPatch
 
   static void Postfix(MainTabWindow_Inspect __instance, ref IEnumerable<InspectTabBase> __result)
   {
+    var previousOpenTabType = __instance?.OpenTabType;
     var visibleGroupTabs = SquadKitGroupTabs.VisibleTabs().ToArray();
-    if (visibleGroupTabs.Length == 0)
-    {
-      SquadKitGroupTabMemory.NoteGroupTabsVisibility(visibleGroupTabs);
-      return;
-    }
-
     var hadExistingTabs = __result != null;
-    var visibilityChanged = SquadKitGroupTabMemory.NoteGroupTabsVisibility(visibleGroupTabs);
-    if (hadExistingTabs == false)
-      __result = visibleGroupTabs;
-    else
-      __result = AppendMissingGroupTabs(__result, visibleGroupTabs);
-    SquadKitGroupTabMemory.RestoreIfVisibilityChanged(__instance, visibleGroupTabs, visibilityChanged, preserveOtherOpenTabs: hadExistingTabs);
+    var currentTabs = hadExistingTabs ? __result.ToList() : new List<InspectTabBase>();
+
+    if (visibleGroupTabs.Length > 0)
+      currentTabs = AppendMissingGroupTabs(currentTabs, visibleGroupTabs).ToList();
+
+    if (visibleGroupTabs.Length > 0)
+      __result = currentTabs;
+
+    SquadKitGroupTabMemory.ApplyTransition(__instance, previousOpenTabType, currentTabs, visibleGroupTabs);
   }
 
   static IEnumerable<InspectTabBase> AppendMissingGroupTabs(IEnumerable<InspectTabBase> tabs, IEnumerable<InspectTabBase> visibleGroupTabs)
