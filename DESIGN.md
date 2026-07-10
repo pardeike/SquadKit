@@ -22,21 +22,29 @@ Screenshot reference:
 
 ## Problem
 
-RimWorld shows a `Gear` tab when one colonist is selected, but selecting multiple colonists removes pawn inspect tabs. That makes common group actions like consuming carried go-juice, dropping matching gear, or changing allowed areas cumbersome.
+RimWorld shows pawn inspect tabs for a single selection, but ordinary multi-pawn and mixed selections lose that tab strip. That makes common group actions like comparing or dropping carried gear, changing allowed areas, or applying care settings cumbersome.
 
-SquadKit fills that empty multi-selection inspect area with compact group tabs for selected colonists.
+SquadKit fills that multi-selection inspect area with compact group tabs for the eligible pawns in the current selection.
 
 ## Current Scope
 
-The tabs appear when at least two eligible colonists are selected.
+Eligibility is calculated per tab. A tab appears for a multi-selection when every selected pawn is eligible for it, or when at least two selected pawns are eligible. This lets one eligible pawn selected with a non-pawn object use the group tab without presenting a partial tab for one eligible pawn among several selected pawns.
 
-Eligible pawns are:
+`Gear` eligibility requires an alive, spawned, current-map player pawn with group-visible Gear data. Player-controlled humanlike colonists retain their normal Gear view, while player pack animals and other player pawns participate when they have inventory, equipment, apparel, or armor data. Vanilla Gear exclusions remain in force for:
 
-- player-controlled colonists
-- humanlike
-- alive
-- on or held by the current map
-- not babies, anomaly entities, or Odyssey drones
+- humanlike babies
+- Anomaly entities
+- Odyssey drones
+
+`Area` eligibility uses the pawn's vanilla allowed-area support, including player faction, mutant-policy, and overseer requirements.
+
+`Health` eligibility is independent of Gear and colonist status. An alive, spawned, current-map pawn participates when at least one vanilla-compatible group control applies:
+
+- configurable food policy
+- medical care
+- self-tend
+
+This intentionally includes supported babies, player animals, colony prisoners and hosted pawns, Ghouls, and compatible modded pawns for the controls vanilla exposes on their Health overview.
 
 The visible tab order is:
 
@@ -55,22 +63,22 @@ Implementation detail:
 Found during the initial Workshop search:
 
 - Group Actions: overlaps with group inventory consume/eat actions, but does not provide a full Gear-style information tab.
-- MAZ Mass Assign Zone: overlaps with area assignment shortcuts, but is focused on assignment rather than a selected-colonists inspect panel.
+- MAZ Mass Assign Zone: overlaps with area assignment shortcuts, but is focused on assignment rather than a selected-pawns inspect panel.
 - Better Pawn Control: can switch areas, outfits, drugs, and food policies in one action. It is broader policy management, not a selected-pawns Gear-style view.
-- InventoryTab and Nice Inventory Tab: add inventory search/info views, but not selected-colonist gear aggregation.
+- InventoryTab and Nice Inventory Tab: add inventory search/info views, but not selected-pawn gear aggregation.
 - Gear Up And Go and forks: focus on equipment/drafting movement helpers, not selected-pawn inventory/action aggregation.
 
 Design implication:
 
-- SquadKit should remain a compact summary and action panel for the currently selected colonists.
+- SquadKit should remain a compact summary and action panel for the currently selected eligible pawns.
 - It should reuse familiar vanilla UI grammar instead of becoming a separate one-click action toolbar.
 
 ## Shared UI Rules
 
 - The tabs use a fixed inspect-tab panel size with scrollable content inside the panel.
 - Gear and Area rows use a right-aligned `x / y` count, with spaces around `/` for readability.
-- `x` is the number of eligible selected colonists matching the row.
-- `y` is the number of eligible selected colonists for that tab or control.
+- `x` is the number of eligible selected pawns matching the row.
+- `y` is the number of eligible selected pawns for that tab or control.
 - Content should reuse vanilla labels, icons, buttons, and selectors where practical.
 - Item rows do not show the vanilla info button.
 - Long labels are truncated instead of resizing rows or overlapping controls.
@@ -78,7 +86,7 @@ Design implication:
 
 ## Gear Tab
 
-The `Gear` tab is shown for multiple selected colonists and follows the vanilla single-pawn Gear panel style.
+The `Gear` tab is shown for eligible player pawns and follows the vanilla single-pawn Gear panel style.
 
 Top summary:
 
@@ -118,11 +126,11 @@ Display:
 
 Behavior:
 
-- `#` is the total stack count across all selected colonists.
-- `x / y` is the number of selected colonists carrying at least one matching item.
-- The consume icon appears only when at least one selected colonist can use the item through vanilla `FoodUtility.WillIngestFromInventoryNow`.
-- Clicking consume uses vanilla `FoodUtility.IngestFromInventoryNow` for each selected colonist that has and can use a matching item.
-- The drop arrow appears for droppable inventory rows and drops matching carried items near each pawn.
+- `#` is the total stack count across all Gear-eligible selected pawns.
+- `x / y` is the number of Gear-eligible selected pawns carrying at least one matching item.
+- The consume icon appears only when at least one controllable selected colonist can use the item through vanilla `FoodUtility.WillIngestFromInventoryNow`.
+- Clicking consume uses vanilla `FoodUtility.IngestFromInventoryNow` for each controllable selected colonist that has and can use a matching item.
+- The drop arrow appears for droppable inventory rows and drops matching carried items near each controllable player pawn, including pack animals.
 - The row tooltip uses the first matching thing tooltip.
 
 Inventory can include more than drugs. Food, drugs, and any other carried inventory things can appear. Only things that vanilla treats as ingestible from inventory get the consume icon.
@@ -139,7 +147,7 @@ Display:
 
 Behavior:
 
-- `x / y` is the number of selected colonists with at least one matching equipped item.
+- `x / y` is the number of Gear-eligible selected pawns with at least one matching equipped item.
 - The drop arrow orders each matching controllable colonist to drop matching equipment.
 - Biotech bandwidth-loss confirmation is reused when dropping relevant equipment.
 - Quest lodger, locked apparel, destroyed-on-drop, and uncontrolled-pawn restrictions are respected defensively.
@@ -156,7 +164,7 @@ Display:
 
 Behavior:
 
-- `x / y` is the number of selected colonists wearing at least one matching apparel item.
+- `x / y` is the number of Gear-eligible selected pawns wearing at least one matching apparel item.
 - The drop arrow orders each matching controllable colonist to remove matching apparel.
 - Locked apparel and other vanilla drop restrictions are respected.
 
@@ -173,11 +181,11 @@ Rows:
 Behavior:
 
 - The area label is drawn inside the same colored box style as vanilla allowed-area selectors.
-- The white selected frame is drawn only when every eligible selected colonist is assigned to that area.
+- The white selected frame is drawn only when every eligible selected pawn is assigned to that area.
 - All area boxes use the same width.
 - The shared width fits the longest displayed area label, but does not shrink below one third of the table width.
 - There is extra spacing between the `x / y` count and the `Assign` button.
-- `x / y` is the number of selected area-assignable colonists currently assigned to that area.
+- `x / y` is the number of selected area-assignable pawns currently assigned to that area.
 - Clicking the area box or `Assign` applies the chosen allowed area to every selected pawn that supports allowed areas.
 - Ineligible pawns are skipped defensively.
 
@@ -203,7 +211,7 @@ Allow self-tend:  [checkbox]
 
 The Health tab intentionally does not show `x / y` counts. Each row is a shared state control:
 
-- a visible selected value means every eligible selected colonist has that value;
+- a visible selected value means every eligible selected pawn for that control has that value;
 - an empty food button means mixed food policies;
 - no selected medicine frame means mixed medical care;
 - the vanilla partial checkbox means mixed self-tend.
@@ -211,23 +219,23 @@ The Health tab intentionally does not show `x / y` counts. Each row is a shared 
 Food policy:
 
 - Uses vanilla `AllowFood`, food restriction labels, food restriction tooltip, and Manage food policies option.
-- If every eligible selected colonist uses the same policy, the selector shows that policy.
-- If the selected colonists are mixed, the selector shows an empty button instead of implying the most common policy is selected for everyone.
-- Choosing a policy applies it to all selected colonists that can use configurable food policies.
+- If every eligible selected pawn uses the same policy, the selector shows that policy.
+- If the selected food-policy pawns are mixed, the selector shows an empty button instead of implying the most common policy is selected for everyone.
+- Choosing a policy applies it to all selected pawns that can use configurable food policies.
 
 Medical care:
 
 - Uses vanilla `AllowMedicine`, medical care selector, medical care icons, and tooltip.
-- If every eligible selected colonist uses the same category, vanilla draws the selected frame around that category.
-- If the selected colonists are mixed, the vanilla icon row is drawn with no selected frame.
-- Changing the selector applies the category to all selected colonists that can use medical care.
+- If every eligible selected pawn uses the same category, vanilla draws the selected frame around that category.
+- If the selected medical-care pawns are mixed, the vanilla icon row is drawn with no selected frame.
+- Changing the selector applies the category to all selected pawns that can use medical care.
 
 Self-tend:
 
 - Uses vanilla `AllowSelfTend` text and vanilla self-tend validation messages.
 - The shared-state calculation uses the same visibility eligibility as vanilla's single-pawn self-tend row.
 - Mixed self-tend state uses vanilla `MultiCheckboxState.Partial`, which draws the partial checkbox texture.
-- Clicking the checkbox uses vanilla multi-checkbox behavior: off turns all visible eligible selected colonists on, while on or partial turns them off.
+- Clicking the checkbox uses vanilla multi-checkbox behavior: off turns all visible eligible selected pawns on, while on or partial turns them off.
 - When enabling self-tend, vanilla validation can reject individual pawns that can never doctor and leave the shared state mixed.
 
 ## Bridge Tools
@@ -239,6 +247,9 @@ Current tools:
 - `squadkit/get_group_tabs_state`: reads tab visibility, selected counts, remembered tab state, and aggregate row data.
 - `squadkit/select_colonists`: selects the first N eligible spawned colonists for validation.
 - `squadkit/open_group_tab`: opens `gears`, `areas`, `health`, or `none` for the current selection.
+- `squadkit/capture_visual_matrix`: creates the complete 15-case vanilla/DLC matrix, captures every visible tab at its content boundary (including scroll continuations when required), returns rich selection metadata, and removes all generated fixtures.
+- `squadkit/run_extended_pawn_support_validation`: builds a controlled vanilla/DLC pawn matrix and checks per-tab eligibility, Health controls, and pack-animal inventory.
+- `squadkit/run_mixed_selection_tab_refinement_evidence`: validates mixed-selection visibility and open-tab transitions, with optional screenshots.
 
 Release builds compile the bridge tool assembly to `artifacts/BridgeTools/SquadKit/SquadKit.BridgeTools.dll` and deploy it to the global sibling `BridgeTools/SquadKit` folder when `RIMWORLD_MOD_DIR` is configured.
 
@@ -248,5 +259,5 @@ These are not required for the current implementation:
 
 - Collapse armor ranges like `17% - 17%` to a single value.
 - Add richer disabled tooltips for partial consume/drop eligibility.
-- Improve edge cases for prisoners, slaves, caravans, non-humanlike pawns, downed pawns, inaccessible inventories, modded consumables, and modded tabs.
+- Improve remaining edge cases for slaves, caravans, downed pawns, inaccessible inventories, modded consumables, and modded tabs.
 - Add more bulk controls only if they fit the compact inspect-tab grammar.

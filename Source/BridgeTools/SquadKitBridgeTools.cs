@@ -9,9 +9,9 @@ using Verse;
 
 namespace SquadKit;
 
-public sealed class SquadKitBridgeTools
+public sealed partial class SquadKitBridgeTools
 {
-  [Tool("squadkit/get_group_tabs_state", Description = "Read SquadKit multi-colonist tab visibility and aggregate row counts for the current selection.")]
+  [Tool("squadkit/get_group_tabs_state", Description = "Read SquadKit group-tab visibility and aggregate row counts for the current mixed selection.")]
   public static object GetGroupTabsState()
   {
     var selectedColonists = SquadKitSelection.SelectedColonistsForTabs();
@@ -60,7 +60,7 @@ public sealed class SquadKitBridgeTools
     };
   }
 
-  [Tool("squadkit/open_group_tab", Description = "Open or close a SquadKit multi-colonist inspect tab for the current selection.")]
+  [Tool("squadkit/open_group_tab", Description = "Open or close a SquadKit group inspect tab for the current mixed selection.")]
   public static object OpenGroupTab(
     [ToolParameter(Description = "Tab state to apply: gears, areas, health, or none.", Required = false, DefaultValue = "gears")] string tab = "gears")
   {
@@ -182,23 +182,31 @@ public sealed class SquadKitBridgeTools
     var cleanupThings = new List<Thing>();
     Thing item = null;
     Pawn cleanupOverseer = null;
-    Pawn_MechanitorTracker cleanupOriginalMechanitor = null;
     Pawn unsupportedPawn = null;
     Pawn animal = null;
+    Pawn packAnimal = null;
     Pawn mech = null;
     var captureCounter = new EvidenceCaptureCounter { Value = 1 };
+    var populationAdaptation = Find.StoryWatcher?.watcherPopAdaptation;
+    var originalAdaptDays = populationAdaptation?.AdaptDays;
 
     try
     {
       var colonists = EnsureColonists(map, 2, fixtures, cleanupThings);
-      cleanupOverseer = colonists.FirstOrDefault();
-      cleanupOriginalMechanitor = cleanupOverseer?.mechanitor;
       AddEvidenceAssertion(manifest, "found or created at least two spawned player colonists", colonists.Count >= 2, new { found = colonists.Count, colonists = colonists.Select(DescribeThing).ToArray() });
       if (colonists.Count < 2)
       {
         RimBridgeEvidence.Complete(manifest);
         return manifest;
       }
+
+      cleanupOverseer = SpawnPawn(PawnKindDefOf.Colonist, Faction.OfPlayer, colonists[0].Position, map);
+      if (cleanupOverseer != null)
+      {
+        cleanupThings.Add(cleanupOverseer);
+        fixtures.Add(DescribeThing(cleanupOverseer));
+      }
+      AddEvidenceAssertion(manifest, "spawned a dedicated mechanitor fixture", cleanupOverseer != null, cleanupOverseer != null ? DescribeThing(cleanupOverseer) : new { error = "No dedicated mechanitor fixture could be spawned." });
 
       item = SpawnThingNear(ThingDefOf.Steel, colonists[0].Position, map);
       cleanupThings.Add(item);
@@ -211,9 +219,14 @@ public sealed class SquadKitBridgeTools
       animal = SpawnAreaAnimal(colonists[0], map, fixtures);
       if (animal != null)
         cleanupThings.Add(animal);
-      AddEvidenceAssertion(manifest, "spawned area-capable colony animal fixture", animal != null, animal != null ? DescribeThing(animal) : new { error = "No area-capable animal could be spawned." });
+      AddEvidenceAssertion(manifest, "spawned area-capable colony animal without Gear data", animal != null, animal != null ? DescribeThing(animal) : new { error = "No area-capable animal without Gear data could be spawned." });
 
-      mech = SpawnColonyMech(colonists[0], map, fixtures);
+      packAnimal = SpawnAreaAnimal(colonists[0], map, fixtures, carrySteel: true);
+      if (packAnimal != null)
+        cleanupThings.Add(packAnimal);
+      AddEvidenceAssertion(manifest, "spawned loaded player pack animal fixture", packAnimal != null, packAnimal != null ? DescribeThing(packAnimal) : new { error = "No loaded player pack animal could be spawned." });
+
+      mech = cleanupOverseer == null ? null : SpawnColonyMech(cleanupOverseer, map, fixtures);
       if (mech != null)
         cleanupThings.Add(mech);
       AddEvidenceAssertion(manifest, "spawned overseen colony mech fixture", mech != null, mech != null ? DescribeThing(mech) : new { error = "No overseen colony mech could be spawned." });
@@ -236,7 +249,7 @@ public sealed class SquadKitBridgeTools
       if (animal != null)
       {
         var animalAndItem = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "visibility animal plus item", animal, item);
-        AddEvidenceAssertion(manifest, "animal plus item shows Area only", animalAndItem.selectedPawns == 1 && animalAndItem.shouldShowAreaTab && animalAndItem.shouldShowGearTab == false && animalAndItem.shouldShowHealthPolicyTab == false, animalAndItem);
+        AddEvidenceAssertion(manifest, "animal plus item shows Area and medical-care Health", animalAndItem.selectedPawns == 1 && animalAndItem.areaAssignablePawnCount == 1 && animalAndItem.healthPolicyPawnCount == 1 && animalAndItem.medicalCarePawnCount == 1 && animalAndItem.shouldShowAreaTab && animalAndItem.shouldShowGearTab == false && animalAndItem.shouldShowHealthPolicyTab, animalAndItem);
 
         if (unsupportedPawn != null)
         {
@@ -245,7 +258,16 @@ public sealed class SquadKitBridgeTools
         }
 
         var colonistAndAnimal = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "visibility colonist plus animal", colonists[0], animal);
-        AddEvidenceAssertion(manifest, "colonist plus animal shows Area and hides Gear Health under coverage rule", colonistAndAnimal.selectedPawns == 2 && colonistAndAnimal.shouldShowAreaTab && colonistAndAnimal.shouldShowGearTab == false && colonistAndAnimal.shouldShowHealthPolicyTab == false, colonistAndAnimal);
+        AddEvidenceAssertion(manifest, "colonist plus animal shows Area and Health while Gear follows coverage", colonistAndAnimal.selectedPawns == 2 && colonistAndAnimal.areaAssignablePawnCount == 2 && colonistAndAnimal.healthPolicyPawnCount == 2 && colonistAndAnimal.shouldShowAreaTab && colonistAndAnimal.shouldShowGearTab == false && colonistAndAnimal.shouldShowHealthPolicyTab, colonistAndAnimal);
+      }
+
+      if (packAnimal != null)
+      {
+        var packAnimalAndItem = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "visibility loaded pack animal plus item", packAnimal, item);
+        var steelGroup = SquadKitGearUtility.BuildGroups(SquadKitSelection.SelectedPawnsForGearTab(), SquadKitGearKind.Inventory)
+          .FirstOrDefault(group => group.FirstThing?.def == ThingDefOf.Steel);
+        AddEvidenceAssertion(manifest, "loaded pack animal plus item shows Gear Area and Health", packAnimalAndItem.selectedPawns == 1 && packAnimalAndItem.gearPawnCount == 1 && packAnimalAndItem.areaAssignablePawnCount == 1 && packAnimalAndItem.healthPolicyPawnCount == 1 && packAnimalAndItem.medicalCarePawnCount == 1 && packAnimalAndItem.shouldShowGearTab && packAnimalAndItem.shouldShowAreaTab && packAnimalAndItem.shouldShowHealthPolicyTab, packAnimalAndItem);
+        AddEvidenceAssertion(manifest, "loaded pack animal steel is aggregated and droppable", steelGroup?.PawnCount == 1 && steelGroup.TotalStackCount == 37 && SquadKitGearUtility.CanDropGroup(steelGroup, inventory: true), new { state = packAnimalAndItem, steel = steelGroup == null ? null : new { steelGroup.PawnCount, steelGroup.TotalStackCount, canDrop = SquadKitGearUtility.CanDropGroup(steelGroup, inventory: true) } });
       }
 
       if (mech != null)
@@ -289,8 +311,8 @@ public sealed class SquadKitBridgeTools
       if (animal != null)
       {
         await OpenSingleTabThenSelect(ctx, cancellationToken, typeof(RimWorld.ITab_Pawn_Health), colonists[0], colonists[0], animal);
-        var healthToAreaOnly = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition vanilla health to area-only group", colonists[0], animal);
-        AddEvidenceAssertion(manifest, "vanilla Health does not fall through to Group Area", healthToAreaOnly.shouldShowAreaTab && healthToAreaOnly.openGroupTab == "none", healthToAreaOnly);
+        var healthToAnimal = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition vanilla health to animal-supported group", colonists[0], animal);
+        AddEvidenceAssertion(manifest, "vanilla Health maps to Group Health for colonist plus animal", healthToAnimal.shouldShowAreaTab && healthToAnimal.shouldShowHealthPolicyTab && healthToAnimal.openGroupTab == "health", healthToAnimal);
 
         OpenGroupTabForSelection(typeof(ITab_Pawn_GroupAreas), colonists[0], animal);
         var areaOpen = CaptureValidationState("group area open setup");
@@ -311,12 +333,12 @@ public sealed class SquadKitBridgeTools
         AddEvidenceAssertion(manifest, "reselecting valid group after deselect does not auto-open SquadKit tab", afterDeselectGroup.shouldShowGroupTabs && afterDeselectGroup.openGroupTab == "none", afterDeselectGroup);
 
         OpenGroupTabForSelection(typeof(ITab_Pawn_GroupGears), colonists[0], colonists[1]);
-        var gearToAreaOnly = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition group gear to area-only group", colonists[0], animal);
-        AddEvidenceAssertion(manifest, "Group Gear closes instead of switching to Group Area", gearToAreaOnly.shouldShowAreaTab && gearToAreaOnly.shouldShowGearTab == false && gearToAreaOnly.openGroupTab == "none", gearToAreaOnly);
+        var gearToAreaHealth = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition group gear to area-health group", colonists[0], animal);
+        AddEvidenceAssertion(manifest, "Group Gear closes instead of switching to another visible group tab", gearToAreaHealth.shouldShowAreaTab && gearToAreaHealth.shouldShowHealthPolicyTab && gearToAreaHealth.shouldShowGearTab == false && gearToAreaHealth.openGroupTab == "none", gearToAreaHealth);
 
         OpenGroupTabForSelection(typeof(ITab_Pawn_GroupHealth), colonists[0], colonists[1]);
-        var healthToAreaOnlyGroup = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition group health to area-only group", colonists[0], animal);
-        AddEvidenceAssertion(manifest, "Group Health closes instead of switching to Group Area", healthToAreaOnlyGroup.shouldShowAreaTab && healthToAreaOnlyGroup.shouldShowHealthPolicyTab == false && healthToAreaOnlyGroup.openGroupTab == "none", healthToAreaOnlyGroup);
+        var healthToAnimalGroup = await CaptureEvidenceState(ctx, cancellationToken, manifest, captureCounter, captureScreenshots, screenshotPrefix, "transition group health to another health-compatible group", colonists[0], animal);
+        AddEvidenceAssertion(manifest, "Group Health persists across another Health-compatible group", healthToAnimalGroup.shouldShowAreaTab && healthToAnimalGroup.shouldShowHealthPolicyTab && healthToAnimalGroup.openGroupTab == "health", healthToAnimalGroup);
       }
 
       manifest.environment.details = new
@@ -337,8 +359,12 @@ public sealed class SquadKitBridgeTools
     }
     finally
     {
+      var cleanupPawns = cleanupThings.OfType<Pawn>().Where(pawn => pawn != null).ToArray();
       CleanupValidationFixtures(cleanupOverseer, cleanupThings.Where(thing => thing != null).ToArray());
-      RestoreMechanitorTracker(cleanupOverseer, cleanupOriginalMechanitor);
+      if (populationAdaptation != null && originalAdaptDays.HasValue)
+        populationAdaptation.Debug_OffsetAdaptDays(originalAdaptDays.Value - populationAdaptation.AdaptDays);
+      var retainedPawns = cleanupPawns.Where(pawn => pawn.Spawned || Find.WorldPawns?.Contains(pawn) == true).Select(pawn => pawn.ThingID).ToArray();
+      AddEvidenceAssertion(manifest, "validation pawns are removed from maps and WorldPawns", retainedPawns.Length == 0, new { fixturePawnCount = cleanupPawns.Length, retainedPawns });
     }
 
     RimBridgeEvidence.Complete(manifest);
@@ -364,9 +390,14 @@ public sealed class SquadKitBridgeTools
     var success = true;
     object partialSelfTend = null;
     Thing item = null;
+    Pawn baby = null;
+    Pawn prisoner = null;
+    Pawn ghoul = null;
     Pawn animal = null;
+    Pawn mechOverseer = null;
     Pawn mech = null;
-    Pawn_MechanitorTracker originalMechanitor = null;
+    Pawn anomalyEntity = null;
+    Pawn drone = null;
 
     var colonists = map.mapPawns.FreeColonistsSpawned
       .Where(pawn => pawn != null && pawn.Destroyed == false && pawn.Dead == false && pawn.IsColonistPlayerControlled)
@@ -384,7 +415,8 @@ public sealed class SquadKitBridgeTools
       };
     }
 
-    originalMechanitor = colonists[0].mechanitor;
+    var populationAdaptation = Find.StoryWatcher?.watcherPopAdaptation;
+    var originalAdaptDays = populationAdaptation?.AdaptDays;
 
     try
     {
@@ -424,17 +456,61 @@ public sealed class SquadKitBridgeTools
       };
       AddAssertion(assertions, ref success, "mixed-selection self-tend reports a partial action", selfTendAppliedCount < SquadKitSelection.SelectedObjectCount, partialSelfTend);
 
-      animal = SpawnAreaAnimal(colonists[0], map, fixtures);
-      AddAssertion(assertions, ref success, "spawned an area-capable colony animal", animal != null, animal != null ? DescribeThing(animal) : new { error = "No candidate animal supported allowed areas." });
+      if (ModsConfig.BiotechActive)
+      {
+        baby = SpawnPlayerBaby(colonists[0], map, fixtures);
+        AddAssertion(assertions, ref success, "spawned a player baby with otherwise-visible Gear data", baby != null && baby.DevelopmentalStage.Baby() && HasVisibleGearData(baby), baby != null ? DescribeThing(baby) : new { error = "No player baby could be spawned." });
+        if (baby != null)
+        {
+          SelectObjects(baby, item);
+          var babyAndItem = CaptureValidationState("one player baby plus one item");
+          snapshots.Add(babyAndItem);
+          AddAssertion(assertions, ref success, "baby Gear remains excluded while medical-care Health is visible", babyAndItem.selectedObjects == 2 && babyAndItem.selectedPawns == 1 && babyAndItem.colonistCount == 0 && babyAndItem.gearPawnCount == 0 && babyAndItem.healthPolicyPawnCount == 1 && babyAndItem.foodPolicyPawnCount == 0 && babyAndItem.medicalCarePawnCount == 1 && babyAndItem.selfTendPawnCount == 0 && babyAndItem.shouldShowGearTab == false && babyAndItem.shouldShowHealthPolicyTab, babyAndItem);
+        }
+      }
+
+      prisoner = SpawnColonyPrisoner(colonists[0], map, fixtures);
+      AddAssertion(assertions, ref success, "spawned a colony prisoner eligible for vanilla medical care", prisoner != null && prisoner.IsPrisonerOfColony && prisoner.HostFaction == Faction.OfPlayer && SquadKitHealthUtility.CanUseMedicalCare(prisoner), prisoner != null ? DescribeThing(prisoner) : new { error = "No colony prisoner could be spawned." });
+      if (prisoner != null)
+      {
+        SelectObjects(prisoner, item);
+        var prisonerAndItem = CaptureValidationState("one colony prisoner plus one item");
+        snapshots.Add(prisonerAndItem);
+        AddAssertion(assertions, ref success, "colony prisoner shows Health without player-faction Gear", prisonerAndItem.selectedObjects == 2 && prisonerAndItem.selectedPawns == 1 && prisonerAndItem.colonistCount == 0 && prisonerAndItem.gearPawnCount == 0 && prisonerAndItem.healthPolicyPawnCount == 1 && prisonerAndItem.medicalCarePawnCount == 1 && prisonerAndItem.shouldShowGearTab == false && prisonerAndItem.shouldShowHealthPolicyTab, prisonerAndItem);
+      }
+
+      if (ModsConfig.AnomalyActive)
+      {
+        ghoul = SpawnPlayerGhoul(colonists[0], map, fixtures);
+        AddAssertion(assertions, ref success, "spawned a player Ghoul eligible for vanilla medical care", ghoul != null && ghoul.IsMutant && ghoul.mutant?.Def?.defName == "Ghoul" && SquadKitHealthUtility.CanUseMedicalCare(ghoul), ghoul != null ? DescribeThing(ghoul) : new { error = "No player Ghoul could be spawned." });
+        if (ghoul != null)
+        {
+          SelectObjects(ghoul, item);
+          var ghoulAndItem = CaptureValidationState("one player Ghoul plus one item");
+          snapshots.Add(ghoulAndItem);
+          AddAssertion(assertions, ref success, "player Ghoul Health follows medical-care eligibility instead of colonist eligibility", ghoulAndItem.selectedObjects == 2 && ghoulAndItem.selectedPawns == 1 && ghoulAndItem.colonistCount == 0 && ghoulAndItem.healthPolicyPawnCount == 1 && ghoulAndItem.medicalCarePawnCount == 1 && ghoulAndItem.shouldShowHealthPolicyTab, ghoulAndItem);
+        }
+      }
+
+      animal = SpawnAreaAnimal(colonists[0], map, fixtures, carrySteel: true);
+      AddAssertion(assertions, ref success, "spawned an area-capable player animal carrying steel", animal != null && HasVisibleGearData(animal) && SquadKitHealthUtility.CanUseMedicalCare(animal), animal != null ? DescribeThing(animal) : new { error = "No loaded area-capable player animal could be spawned." });
       if (animal != null)
       {
         SelectObjects(animal, item);
-        var animalAndItem = CaptureValidationState("one area-capable colony animal plus one item");
+        var animalAndItem = CaptureValidationState("one loaded player animal plus one item");
         snapshots.Add(animalAndItem);
-        AddAssertion(assertions, ref success, "animal mixed selection shows Area only", animalAndItem.selectedObjects == 2 && animalAndItem.areaAssignablePawnCount == 1 && animalAndItem.gearPawnCount == 0 && animalAndItem.healthPolicyPawnCount == 0 && animalAndItem.shouldShowAreaTab && animalAndItem.shouldShowGearTab == false && animalAndItem.shouldShowHealthPolicyTab == false, animalAndItem);
+        var steelGroup = SquadKitGearUtility.BuildGroups(SquadKitSelection.SelectedPawnsForGearTab(), SquadKitGearKind.Inventory)
+          .FirstOrDefault(group => group.FirstThing?.def == ThingDefOf.Steel);
+        AddAssertion(assertions, ref success, "loaded player animal shows Gear Area and medical-care Health", animalAndItem.selectedObjects == 2 && animalAndItem.areaAssignablePawnCount == 1 && animalAndItem.gearPawnCount == 1 && animalAndItem.healthPolicyPawnCount == 1 && animalAndItem.medicalCarePawnCount == 1 && animalAndItem.shouldShowAreaTab && animalAndItem.shouldShowGearTab && animalAndItem.shouldShowHealthPolicyTab, animalAndItem);
+        AddAssertion(assertions, ref success, "loaded player animal steel is aggregated and droppable", steelGroup?.PawnCount == 1 && steelGroup.TotalStackCount == 37 && SquadKitGearUtility.CanDropGroup(steelGroup, inventory: true), new { state = animalAndItem, steel = steelGroup == null ? null : new { steelGroup.PawnCount, steelGroup.TotalStackCount, canDrop = SquadKitGearUtility.CanDropGroup(steelGroup, inventory: true) } });
       }
 
-      mech = SpawnColonyMech(colonists[0], map, fixtures);
+      mechOverseer = SpawnPawn(PawnKindDefOf.Colonist, Faction.OfPlayer, colonists[0].Position, map);
+      if (mechOverseer != null)
+        fixtures.Add(DescribeThing(mechOverseer));
+      AddAssertion(assertions, ref success, "spawned a dedicated mechanitor fixture", mechOverseer != null, mechOverseer != null ? DescribeThing(mechOverseer) : new { error = "No dedicated mechanitor fixture could be spawned." });
+
+      mech = mechOverseer == null ? null : SpawnColonyMech(mechOverseer, map, fixtures);
       AddAssertion(assertions, ref success, "spawned an overseen colony mech", mech != null, mech != null ? DescribeThing(mech) : new { error = "No candidate colony mech could be spawned and overseen." });
       if (mech != null)
       {
@@ -444,12 +520,38 @@ public sealed class SquadKitBridgeTools
         AddAssertion(assertions, ref success, "mech mixed selection shows Area and no Health", mechAndItem.selectedObjects == 2 && mechAndItem.areaAssignablePawnCount == 1 && mechAndItem.healthPolicyPawnCount == 0 && mechAndItem.shouldShowAreaTab && mechAndItem.shouldShowHealthPolicyTab == false, mechAndItem);
         AddAssertion(assertions, ref success, "mech Gear visibility follows visible gear data", mechAndItem.gearPawnCount == (HasVisibleGearData(mech) ? 1 : 0), mechAndItem);
       }
+
+      if (ModsConfig.AnomalyActive)
+      {
+        anomalyEntity = SpawnExcludedPlayerPawn(colonists[0], map, fixtures, ["Sightstealer", "Gorehulk", "Devourer", "Chimera"], pawn => pawn.RaceProps?.IsAnomalyEntity == true);
+        AddAssertion(assertions, ref success, "spawned a player-faction Anomaly entity with visible Gear data", anomalyEntity != null, anomalyEntity != null ? DescribeThing(anomalyEntity) : new { error = "No visible-Gear Anomaly entity fixture could be spawned." });
+        if (anomalyEntity != null)
+          AssertGearExclusionWithIndependentHealth(assertions, snapshots, ref success, anomalyEntity, item, "Anomaly entity");
+      }
+
+      if (ModsConfig.OdysseyActive)
+      {
+        drone = SpawnExcludedPlayerPawn(colonists[0], map, fixtures, ["Drone_Sentry", "Drone_Hunter", "Drone_Wasp"], pawn => pawn.RaceProps?.IsDrone == true);
+        AddAssertion(assertions, ref success, "spawned a player-faction Odyssey drone with visible Gear data", drone != null, drone != null ? DescribeThing(drone) : new { error = "No visible-Gear Odyssey drone fixture could be spawned." });
+        if (drone != null)
+          AssertGearExclusionWithIndependentHealth(assertions, snapshots, ref success, drone, item, "Odyssey drone");
+      }
     }
     finally
     {
-      CleanupValidationFixtures(colonists[0], item, animal, mech);
-      RestoreMechanitorTracker(colonists[0], originalMechanitor);
+      CleanupValidationFixtures(mechOverseer, item, baby, prisoner, ghoul, animal, mechOverseer, mech, anomalyEntity, drone);
+      if (populationAdaptation != null && originalAdaptDays.HasValue)
+        populationAdaptation.Debug_OffsetAdaptDays(originalAdaptDays.Value - populationAdaptation.AdaptDays);
     }
+
+    var fixturePawns = new[] { baby, prisoner, ghoul, animal, mechOverseer, mech, anomalyEntity, drone }
+      .Where(pawn => pawn != null)
+      .ToArray();
+    var retainedFixturePawns = fixturePawns
+      .Where(pawn => pawn.Spawned || Find.WorldPawns?.Contains(pawn) == true)
+      .Select(pawn => pawn.ThingID)
+      .ToArray();
+    AddAssertion(assertions, ref success, "validation pawns are removed from maps and WorldPawns", retainedFixturePawns.Length == 0, new { fixturePawnCount = fixturePawns.Length, retainedFixturePawns });
 
     return new
     {
@@ -590,6 +692,9 @@ public sealed class SquadKitBridgeTools
     public int gearPawnCount { get; set; }
     public int areaAssignablePawnCount { get; set; }
     public int healthPolicyPawnCount { get; set; }
+    public int foodPolicyPawnCount { get; set; }
+    public int medicalCarePawnCount { get; set; }
+    public int selfTendPawnCount { get; set; }
     public bool shouldShowGearTab { get; set; }
     public bool shouldShowAreaTab { get; set; }
     public bool shouldShowHealthPolicyTab { get; set; }
@@ -598,6 +703,7 @@ public sealed class SquadKitBridgeTools
     public string openGroupTab { get; set; }
     public string rememberedGroupTab { get; set; }
     public string[] visibleGroupTabs { get; set; }
+    public object[] inventoryRows { get; set; }
     public object[] selected { get; set; }
     public object[] currentInspectTabs { get; set; }
   }
@@ -608,15 +714,20 @@ public sealed class SquadKitBridgeTools
     var inspectWindow = MainButtonDefOf.Inspect?.TabWindow as MainTabWindow_Inspect;
     var currentTabs = inspectWindow?.CurTabs?.ToArray();
     var openGroupTab = SquadKitGroupTabMemory.OpenTabName(inspectWindow);
+    var gearPawns = SquadKitSelection.SelectedPawnsForGearTab();
+    var healthPawns = SquadKitSelection.SelectedPawnsForHealthPolicyTab();
     return new ValidationState
     {
       label = label,
       selectedObjects = SquadKitSelection.SelectedObjectCount,
       selectedPawns = SquadKitSelection.SelectedPawnCount,
       colonistCount = SquadKitSelection.SelectedColonistsForTabs().Count,
-      gearPawnCount = SquadKitSelection.SelectedPawnsForGearTab().Count,
+      gearPawnCount = gearPawns.Count,
       areaAssignablePawnCount = SquadKitSelection.SelectedPawnsForAreaTab().Count,
-      healthPolicyPawnCount = SquadKitSelection.SelectedPawnsForHealthPolicyTab().Count,
+      healthPolicyPawnCount = healthPawns.Count,
+      foodPolicyPawnCount = SquadKitHealthUtility.FoodPolicyPawns(healthPawns).Count,
+      medicalCarePawnCount = SquadKitHealthUtility.MedicalCarePawns(healthPawns).Count,
+      selfTendPawnCount = SquadKitHealthUtility.SelfTendPawns(healthPawns).Count,
       shouldShowGearTab = SquadKitSelection.ShouldShowGearTab(),
       shouldShowAreaTab = SquadKitSelection.ShouldShowAreaTab(),
       shouldShowHealthPolicyTab = SquadKitSelection.ShouldShowHealthPolicyTab(),
@@ -628,6 +739,7 @@ public sealed class SquadKitBridgeTools
         .Where(SquadKitGroupTabs.IsGroupTab)
         .Select(tab => SquadKitGroupTabs.NameFor(SquadKitGroupTabs.KindFor(tab.GetType())))
         .ToArray(),
+      inventoryRows = BuildGearRows(gearPawns, SquadKitGearKind.Inventory, includeStackCount: true),
       selected = Find.Selector?.SelectedObjects?.OfType<Thing>().Select(DescribeThing).ToArray(),
       currentInspectTabs = currentTabs?.Select(tab => new
       {
@@ -669,17 +781,99 @@ public sealed class SquadKitBridgeTools
     return GenSpawn.Spawn(thing, SpawnCellNear(near, map), map, WipeMode.Vanish);
   }
 
-  static Pawn SpawnAreaAnimal(Pawn nearPawn, Map map, List<object> fixtures)
+  static Pawn SpawnPlayerBaby(Pawn nearPawn, Map map, List<object> fixtures)
   {
-    string[] candidateDefNames =
-    [
-      "Husky",
-      "LabradorRetriever",
-      "YorkshireTerrier",
-      "Warg",
-      "Cougar",
-      "Megasloth"
-    ];
+    if (ModsConfig.BiotechActive == false)
+      return null;
+
+    var request = new PawnGenerationRequest(
+      PawnKindDefOf.Colonist,
+      Faction.OfPlayer,
+      forceGenerateNewPawn: true,
+      allowDowned: true,
+      canGeneratePawnRelations: false,
+      allowFood: false,
+      allowAddictions: false,
+      fixedBiologicalAge: 1f,
+      fixedChronologicalAge: 1f,
+      developmentalStages: DevelopmentalStage.Baby,
+      forceNoGear: true);
+    var pawn = GenSpawn.Spawn(PawnGenerator.GeneratePawn(request), SpawnCellNear(nearPawn.Position, map), map, WipeMode.Vanish) as Pawn;
+    if (pawn != null)
+      fixtures.Add(DescribeThing(pawn));
+    return pawn;
+  }
+
+  static Pawn SpawnColonyPrisoner(Pawn nearPawn, Map map, List<object> fixtures)
+  {
+    var faction = Find.FactionManager.FirstFactionOfDef(FactionDefOf.Pirate)
+      ?? Find.FactionManager.FirstFactionOfDef(FactionDefOf.OutlanderRough)
+      ?? Faction.OfAncientsHostile;
+    var pawn = SpawnPawn(PawnKindDefOf.Colonist, faction, nearPawn.Position, map);
+    pawn?.guest?.SetGuestStatus(Faction.OfPlayer, GuestStatus.Prisoner);
+    if (pawn?.IsPrisonerOfColony == true)
+    {
+      fixtures.Add(DescribeThing(pawn));
+      return pawn;
+    }
+
+    DestroyAndDiscardFixturePawn(pawn);
+    return null;
+  }
+
+  static Pawn SpawnPlayerGhoul(Pawn nearPawn, Map map, List<object> fixtures)
+  {
+    if (ModsConfig.AnomalyActive == false)
+      return null;
+
+    var kindDef = DefDatabase<PawnKindDef>.GetNamedSilentFail("Ghoul");
+    if (kindDef == null)
+      return null;
+
+    var pawn = SpawnPawn(kindDef, Faction.OfPlayer, nearPawn.Position, map);
+    if (pawn != null)
+      fixtures.Add(DescribeThing(pawn));
+    return pawn;
+  }
+
+  static Pawn SpawnExcludedPlayerPawn(Pawn nearPawn, Map map, List<object> fixtures, string[] candidateDefNames, Func<Pawn, bool> exclusionPredicate)
+  {
+    foreach (var defName in candidateDefNames)
+    {
+      var kindDef = DefDatabase<PawnKindDef>.GetNamedSilentFail(defName);
+      if (kindDef == null)
+        continue;
+
+      var pawn = SpawnPawn(kindDef, Faction.OfPlayer, nearPawn.Position, map);
+      var hasVisibleGearData = HasVisibleGearData(pawn) || TryAddInventoryThing(pawn, ThingDefOf.Steel, 11);
+      if (pawn?.Faction == Faction.OfPlayer && exclusionPredicate(pawn) && hasVisibleGearData && HasVisibleGearData(pawn))
+      {
+        fixtures.Add(DescribeThing(pawn));
+        return pawn;
+      }
+
+      DestroyAndDiscardFixturePawn(pawn);
+    }
+    return null;
+  }
+
+  static void AssertGearExclusionWithIndependentHealth(List<object> assertions, List<object> snapshots, ref bool success, Pawn pawn, Thing item, string label)
+  {
+    var canUseHealthControl = SquadKitHealthUtility.CanUseFoodPolicy(pawn)
+      || SquadKitHealthUtility.CanUseMedicalCare(pawn)
+      || SquadKitHealthUtility.CanUseSelfTend(pawn);
+    SelectObjects(pawn, item);
+    var state = CaptureValidationState($"one player-faction {label} plus one item");
+    snapshots.Add(state);
+    AddAssertion(assertions, ref success, $"{label} remains explicitly excluded from Gear", state.selectedObjects == 2 && state.selectedPawns == 1 && state.gearPawnCount == 0 && state.shouldShowGearTab == false, state);
+    AddAssertion(assertions, ref success, $"{label} Health follows its own control predicates", state.healthPolicyPawnCount == (canUseHealthControl ? 1 : 0) && state.shouldShowHealthPolicyTab == canUseHealthControl, state);
+  }
+
+  static Pawn SpawnAreaAnimal(Pawn nearPawn, Map map, List<object> fixtures, bool carrySteel = false)
+  {
+    string[] candidateDefNames = carrySteel
+      ? ["Muffalo", "Bison", "Dromedary", "Yak", "Horse", "Donkey", "Elephant", "Alpaca", "Mastodon"]
+      : ["Husky", "LabradorRetriever", "YorkshireTerrier", "Warg", "Cougar", "Megasloth"];
 
     foreach (var defName in candidateDefNames)
     {
@@ -688,13 +882,33 @@ public sealed class SquadKitBridgeTools
         continue;
 
       var pawn = SpawnPawn(kindDef, Faction.OfPlayer, nearPawn.Position, map);
-      fixtures.Add(DescribeThing(pawn));
-      if (SquadKitSelection.SupportsAllowedAreas(pawn))
+      var hasExpectedGearData = carrySteel
+        ? TryAddInventoryThing(pawn, ThingDefOf.Steel, 37)
+        : HasVisibleGearData(pawn) == false;
+      var hasExpectedRace = carrySteel == false || pawn.RaceProps?.packAnimal == true;
+      if (SquadKitSelection.SupportsAllowedAreas(pawn) && hasExpectedRace && hasExpectedGearData)
+      {
+        fixtures.Add(DescribeThing(pawn));
         return pawn;
+      }
 
-      pawn.Destroy();
+      DestroyAndDiscardFixturePawn(pawn);
     }
     return null;
+  }
+
+  static bool TryAddInventoryThing(Pawn pawn, ThingDef def, int stackCount)
+  {
+    if (pawn?.inventory?.innerContainer == null || def == null)
+      return false;
+
+    var thing = ThingMaker.MakeThing(def);
+    thing.stackCount = Math.Min(def.stackLimit, stackCount);
+    if (pawn.inventory.innerContainer.TryAdd(thing, canMergeWithExistingStacks: false))
+      return true;
+
+    thing.Destroy();
+    return false;
   }
 
   static Pawn SpawnColonyMech(Pawn overseer, Map map, List<object> fixtures)
@@ -718,28 +932,55 @@ public sealed class SquadKitBridgeTools
       if (kindDef == null)
         continue;
 
-      var mech = SpawnPawn(kindDef, Faction.OfPlayer, overseer.Position, map);
+      var mech = GenerateFixturePawn(kindDef, Faction.OfPlayer);
       if (overseer.relations.DirectRelationExists(PawnRelationDefOf.Overseer, mech) == false)
         overseer.relations.AddDirectRelation(PawnRelationDefOf.Overseer, mech);
       if (mech.relations.DirectRelationExists(PawnRelationDefOf.Overseer, overseer) == false)
         mech.relations.AddDirectRelation(PawnRelationDefOf.Overseer, overseer);
       if (overseer.mechanitor.ControlledPawns.Contains(mech) == false)
         overseer.mechanitor.ControlledPawns.Add(mech);
+      if (overseer.mechanitor.GetControlGroup(mech) == null)
+        overseer.mechanitor.AssignPawnControlGroup(mech);
+
+      GenSpawn.Spawn(mech, SpawnCellNear(overseer.Position, map), map, WipeMode.Vanish);
 
       fixtures.Add(DescribeThing(mech));
       if (mech.IsColonyMechPlayerControlled)
         return mech;
 
       RemoveMechFixtureState(overseer, mech);
-      mech.Destroy();
+      DestroyAndDiscardFixturePawn(mech);
     }
     return null;
   }
 
   static Pawn SpawnPawn(PawnKindDef kindDef, Faction faction, IntVec3 near, Map map)
   {
-    var pawn = PawnGenerator.GeneratePawn(kindDef, faction);
+    var pawn = GenerateFixturePawn(kindDef, faction);
     return GenSpawn.Spawn(pawn, SpawnCellNear(near, map), map, WipeMode.Vanish) as Pawn;
+  }
+
+  static Pawn GenerateFixturePawn(PawnKindDef kindDef, Faction faction)
+  {
+    var request = new PawnGenerationRequest(
+      kindDef,
+      faction,
+      forceGenerateNewPawn: true,
+      canGeneratePawnRelations: false,
+      allowFood: false,
+      allowAddictions: false,
+      forceNoGear: true);
+    return PawnGenerator.GeneratePawn(request);
+  }
+
+  static void DestroyAndDiscardFixturePawn(Pawn pawn)
+  {
+    if (pawn == null)
+      return;
+    if (pawn.Destroyed == false)
+      pawn.Destroy(DestroyMode.Vanish);
+    if (Find.WorldPawns?.Contains(pawn) == true)
+      Find.WorldPawns.RemoveAndDiscardPawnViaGC(pawn);
   }
 
   static void CleanupValidationFixtures(Pawn overseer, params Thing[] things)
@@ -747,17 +988,22 @@ public sealed class SquadKitBridgeTools
     Find.Selector.ClearSelection();
     SquadKitSelection.InvalidateCache();
 
+    foreach (var pawn in things.OfType<Pawn>())
+      RemoveMechFixtureState(overseer, pawn);
+
     foreach (var thing in things)
     {
-      if (thing == null || thing.Destroyed)
+      if (thing == null)
         continue;
 
       if (thing is Pawn pawn)
       {
-        RemoveMechFixtureState(overseer, pawn);
+        DestroyAndDiscardFixturePawn(pawn);
+        continue;
       }
 
-      thing.Destroy(DestroyMode.Vanish);
+      if (thing.Destroyed == false)
+        thing.Destroy(DestroyMode.Vanish);
     }
 
     SquadKitSelection.InvalidateCache();
@@ -768,17 +1014,12 @@ public sealed class SquadKitBridgeTools
     if (pawn == null)
       return;
 
+    overseer?.mechanitor?.GetControlGroup(pawn)?.TryUnassign(pawn);
     overseer?.mechanitor?.ControlledPawns.Remove(pawn);
     if (overseer?.relations?.DirectRelationExists(PawnRelationDefOf.Overseer, pawn) == true)
       overseer.relations.TryRemoveDirectRelation(PawnRelationDefOf.Overseer, pawn);
     if (overseer != null && pawn.relations?.DirectRelationExists(PawnRelationDefOf.Overseer, overseer) == true)
       pawn.relations.TryRemoveDirectRelation(PawnRelationDefOf.Overseer, overseer);
-  }
-
-  static void RestoreMechanitorTracker(Pawn overseer, Pawn_MechanitorTracker originalMechanitor)
-  {
-    if (overseer != null && overseer.mechanitor != originalMechanitor)
-      overseer.mechanitor = originalMechanitor;
   }
 
   static IntVec3 SpawnCellNear(IntVec3 near, Map map)
@@ -806,15 +1047,25 @@ public sealed class SquadKitBridgeTools
         defName = pawn.def?.defName,
         kindDef = pawn.kindDef?.defName,
         faction = pawn.Faction?.Name,
+        hostFaction = pawn.HostFaction?.Name,
         spawned = pawn.Spawned,
         dead = pawn.Dead,
         humanlike = pawn.RaceProps?.Humanlike == true,
         animal = pawn.RaceProps?.Animal == true,
+        packAnimal = pawn.RaceProps?.packAnimal == true,
         mechanoid = pawn.RaceProps?.IsMechanoid == true,
+        anomalyEntity = pawn.RaceProps?.IsAnomalyEntity == true,
+        drone = pawn.RaceProps?.IsDrone == true,
+        mutant = pawn.IsMutant,
+        mutantDef = pawn.mutant?.Def?.defName,
+        prisoner = pawn.IsPrisonerOfColony,
         colonist = pawn.IsColonistPlayerControlled,
         colonyMech = pawn.IsColonyMechPlayerControlled,
         supportsAllowedAreas = SquadKitSelection.SupportsAllowedAreas(pawn),
-        visibleGearData = HasVisibleGearData(pawn)
+        visibleGearData = HasVisibleGearData(pawn),
+        canUseFoodPolicy = SquadKitHealthUtility.CanUseFoodPolicy(pawn),
+        canUseMedicalCare = SquadKitHealthUtility.CanUseMedicalCare(pawn),
+        canUseSelfTend = SquadKitHealthUtility.CanUseSelfTend(pawn)
       };
     }
 

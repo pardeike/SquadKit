@@ -16,7 +16,7 @@
   <packageId>brrainz.squadkit</packageId>
   <modVersion>1.1.0.0</modVersion>
   <url>https://github.com/pardeike/SquadKit</url>
-  <description>Group-oriented tools for selected colonists.
+  <description>Group-oriented tools for mixed pawn selections.
 
-When multiple colonists are selected, SquadKit adds Gear, Area, and Health inspect tabs. These tabs aggregate gear information, allowed-area assignment, food policy, medical care, and self-tend controls for the selected group.</description>
+SquadKit adds the Gear, Area, and Health inspect tabs that apply to the current selection. The tabs aggregate gear information, allowed-area assignment, food policy, medical care, and self-tend controls using vanilla-compatible eligibility for each feature, including player pack-animal inventory.</description>
 </ModMetaData>

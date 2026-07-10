@@ -182,7 +182,7 @@ public static class SquadKitSelection
       return true;
     if (IsSpawnedOnCurrentMap(pawn) == false)
       return false;
-    if (pawn.IsColonyMechPlayerControlled == false)
+    if (pawn.Faction != Faction.OfPlayer)
       return false;
     if (IsExcludedFromVanillaGear(pawn))
       return false;
@@ -191,7 +191,9 @@ public static class SquadKitSelection
 
   static bool IsHealthPolicyEligible(Pawn pawn)
   {
-    if (IsEligibleColonist(pawn) == false)
+    if (pawn == null || pawn.Destroyed || pawn.Dead)
+      return false;
+    if (IsSpawnedOnCurrentMap(pawn) == false)
       return false;
     return SquadKitHealthUtility.CanUseFoodPolicy(pawn)
       || SquadKitHealthUtility.CanUseMedicalCare(pawn)
