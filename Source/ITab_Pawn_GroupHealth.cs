@@ -25,7 +25,7 @@ public class ITab_Pawn_GroupHealth : ITab
     tutorTag = "SquadKitHealth";
   }
 
-  public override void FillTab()
+  protected override void FillTab()
   {
     var pawns = SquadKitSelection.SelectedPawnsForHealthPolicyTab();
     if (SquadKitSelection.ShouldShowHealthPolicyTab() == false || pawns.Count == 0)

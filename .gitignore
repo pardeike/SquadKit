@@ -245,3 +245,7 @@ ModelManifest.xml
 # FAKE - F# Make
 .fake/
 /Source/AchtungMod.reloaded
+
+# Workflow caches and macOS metadata
+__pycache__/
+._*

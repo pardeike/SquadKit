@@ -1,0 +1,9 @@
+<Project>
+  <!-- Other mods can leave generated assemblies in the shared NuGet ref folder. -->
+  <Target Name="UsePublishedRimWorldReferences" AfterTargets="ResolveLockFileReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)"
+                 Condition="'%(Reference.Filename)' == 'Assembly-CSharp_publicised' Or '%(Reference.Filename)' == 'Assembly-CSharp_publicized'" />
+    </ItemGroup>
+  </Target>
+</Project>

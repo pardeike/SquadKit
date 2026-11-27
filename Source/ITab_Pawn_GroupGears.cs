@@ -20,7 +20,7 @@ public class ITab_Pawn_GroupGears : ITab
     tutorTag = "SquadKitGears";
   }
 
-  public override void FillTab()
+  protected override void FillTab()
   {
     var pawns = SquadKitSelection.SelectedPawnsForGearTab();
     if (SquadKitSelection.ShouldShowGearTab() == false || pawns.Count == 0)

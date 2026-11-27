@@ -12,7 +12,7 @@ public static class SquadKitLoader
   static SquadKitLoader()
   {
     Harmony = new Harmony("net.pardeike.rimworld.mods.squadkit");
-    Harmony.PatchAll();
+    Harmony.PatchAll(typeof(SquadKitLoader).Assembly);
 
     CrossPromotion.Install(76561197973010050);
     Log.Message("[SquadKit] Loaded.");

@@ -4,7 +4,7 @@
 		<ModName>SquadKit</ModName>
 		<ModFileName>SquadKit</ModFileName>
 		<Repository>https://github.com/pardeike/SquadKit</Repository>
-		<ModVersion>1.1.0.0</ModVersion>
+		<ModVersion>1.1.1.0</ModVersion>
 		<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
 		<ProjectGuid>{5B564DDA-4640-4FBC-9CBC-1CBF4A1D7BB5}</ProjectGuid>
 	</PropertyGroup>

@@ -24,7 +24,7 @@ public class ITab_Pawn_GroupAreas : ITab
     tutorTag = "SquadKitAreas";
   }
 
-  public override void FillTab()
+  protected override void FillTab()
   {
     var pawns = SquadKitSelection.SelectedPawnsForAreaTab();
     if (SquadKitSelection.ShouldShowAreaTab() == false || pawns.Count == 0)
