@@ -18,6 +18,7 @@ The active gameplay and companion projects target RimWorld 1.7, `net10.0`, and A
 - Run `env -u RIMWORLD_MOD_DIR ./scripts/build-quiet.sh` for the local Release build and all checks. It never deploys.
 - Set `RIMWORLD_MOD_DIR` to the RimWorld 1.7 `Mods` directory to also deploy and create the ZIP. A running game stops the deployment.
 - The command prints `ok`, or the failed step and the log path.
+- `.steam-mods.json` repeats the mod version, the package versions and the image sizes for `modctl validate` in steam-mods. Update it when they change.
 - The command builds the gameplay DLL, matching development companion, staged payload, and verified `artifacts/SquadKit.zip`.
   Without `RIMWORLD_MOD_DIR`, it also tests the installer in disposable folders.
 - `global.json` pins SDK `10.0.400`.
