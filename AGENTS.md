@@ -15,24 +15,25 @@ The active gameplay and companion projects target RimWorld 1.7, `net10.0`, and A
 
 ## Build and installation
 
-- Run `./scripts/build-quiet.sh -c Release -p:RIMWORLD_MOD_DIR=` for local verification without installation.
+- Run `env -u RIMWORLD_MOD_DIR ./scripts/build-quiet.sh` for the local Release build and all checks. It never deploys.
+- Set `RIMWORLD_MOD_DIR` to the RimWorld 1.7 `Mods` directory to also deploy and create the ZIP. A running game stops the deployment.
+- The command prints `ok`, or the failed step and the log path.
 - The command builds the gameplay DLL, matching development companion, staged payload, and verified `artifacts/SquadKit.zip`.
-- `global.json` pins SDK `10.0.400`. Full output stays in ignored `artifacts/logs/`; complete success prints exactly `ok`.
+  Without `RIMWORLD_MOD_DIR`, it also tests the installer in disposable folders.
+- `global.json` pins SDK `10.0.400`.
 - The ZIP retains the published flat layout with `About/` and version folders at its root.
-- For normal installation, set `RIMWORLD_MOD_DIR` explicitly and run `./scripts/build-quiet.sh -c Release`.
 - On macOS 1.7, select the outer installation's `Mods` directory, beside `RimWorld.app`.
-- Installation uses a global lock and refuses a running game.
+- Keep `scripts/rimworld_deploy_guard.py` as rendered from the steam-mods template. `scripts/install_payload.py` owns the installation rules.
 - For an existing install, validate every file outside `1.7/`, `About/`, and `LoadFolders.xml` against the stage before writing anything.
 - If a frozen file is missing, changed, or unexpected, fail without changing the installed mod, ZIP, or companion.
 - Keep matching frozen files and directories in place, including inode and modification time. Replace only `1.7/`, `About/`, and `LoadFolders.xml`.
 - A fresh install receives the full stage. The matching companion goes into the selected Mods directory's sibling `BridgeTools/SquadKit` folder.
 - The public ZIP excludes companions, SDK assemblies, private Harmony, debug symbols, and Finder metadata.
-- Run `./scripts/build-quiet.sh --test-install` after a local build for focused disposable installation checks.
 - Public candidate builds can use `-p:BuildBridgeTools=false`. Building never authorizes publication.
 
 ## Dependencies and version
 
-The 2026-10-31 public resolver selected `Krafs.Rimworld.Ref` `1.7.4990-unstable` and `Lib.Harmony.Ref` `3.0.0-rc.4`.
+The project files own the package versions.
 The companion uses published `RimBridgeServer.Sdk` `2.0.0` from NuGet.org.
 No local SDK package or feed is required. Keep the SDK excluded from runtime output.
 
